@@ -1,0 +1,3139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>Undo 日志崩溃恢复 · 交互式演示 PPT</title>
+<style>
+:root{
+  --bg:#f2f6fc;
+  --surface:#ffffff;
+  --surface-2:#f7faff;
+  --navy:#103460;
+  --navy-2:#1b4b84;
+  --blue:#2b63d9;
+  --blue-soft:#eaf1ff;
+  --cyan:#0c85ad;
+  --cyan-soft:#e6f7fc;
+  --teal:#128068;
+  --teal-soft:#e6f7f2;
+  --amber:#b86b08;
+  --amber-soft:#fff4e2;
+  --red:#c93b4b;
+  --red-soft:#ffeff1;
+  --ink:#14263c;
+  --muted:#516780;
+  --muted-2:#768ba3;
+  --line:#d8e3f0;
+  --line-strong:#bccde2;
+  --shadow:0 10px 28px rgba(16,52,96,.07);
+  --shadow-sm:0 4px 12px rgba(16,52,96,.05);
+  --mono:"Cascadia Code","Consolas","SFMono-Regular","Microsoft YaHei",monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Segoe UI","Noto Sans SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;padding:0}
+body{
+  font-family:var(--sans);
+  color:var(--ink);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(125,193,245,.26), transparent 34%),
+    radial-gradient(circle at 92% 100%, rgba(114,218,187,.2), transparent 36%),
+    linear-gradient(155deg,#f8fbff 0%,#eef4fc 54%,#f6fbff 100%);
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input{font-family:inherit}
+button{cursor:pointer;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* App Shell */
+.deck{
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  overflow:hidden;
+}
+.deck::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background-image:
+    linear-gradient(rgba(16,52,96,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16,52,96,.035) 1px, transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(to bottom, rgba(0,0,0,.65), transparent 85%);
+}
+.deck > *{position:relative;z-index:1}
+
+/* Top Navigation Bar */
+.topbar{
+  flex:0 0 54px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:0 20px;
+  background:rgba(255,255,255,.88);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:0 0 auto}
+.brand-badge{
+  width:34px;height:34px;border-radius:10px;
+  background:linear-gradient(135deg,var(--navy),var(--blue));
+  color:#fff;font-weight:800;font-size:17px;
+  display:grid;place-items:center;
+  box-shadow:0 5px 12px rgba(43,99,217,.22);
+}
+.brand-text{display:flex;flex-direction:column;line-height:1.15}
+.brand-text strong{font-size:14px;color:var(--navy);letter-spacing:.02em}
+.brand-text span{font-size:11px;color:var(--muted)}
+
+.slide-nav{
+  display:flex;align-items:center;gap:4px;
+  overflow-x:auto;scrollbar-width:none;padding:2px 0;
+}
+.slide-nav::-webkit-scrollbar{display:none}
+.nav-pill{
+  appearance:none;border:1px solid transparent;background:transparent;
+  color:var(--muted);font-size:12.5px;font-weight:600;
+  padding:6px 11px;border-radius:8px;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;
+  transition:all .18s ease;
+}
+.nav-pill .idx{font-family:var(--mono);font-size:11px;opacity:.75}
+.nav-pill:hover{background:var(--blue-soft);color:var(--blue)}
+.nav-pill.active{
+  background:var(--navy);color:#fff;
+  box-shadow:0 3px 10px rgba(16,52,96,.18);
+}
+.nav-pill.active .idx{color:#8ec5ff;opacity:1}
+
+.top-tools{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.timer-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:8px;
+  background:var(--surface-2);border:1px solid var(--line);
+  font-family:var(--mono);font-size:12px;font-weight:700;color:var(--navy);
+  cursor:pointer;transition:.18s;
+}
+.timer-chip:hover{border-color:var(--blue);background:var(--blue-soft)}
+.timer-chip .tdot{width:7px;height:7px;border-radius:50%;background:#93a7be}
+.timer-chip.running .tdot{background:#19a47b;box-shadow:0 0 8px rgba(25,164,123,.6)}
+.timer-chip.warn{color:var(--red);border-color:#f2b5bd;background:var(--red-soft)}
+.tool-btn{
+  appearance:none;border:1px solid var(--line);background:#fff;
+  color:var(--navy);font-size:12px;font-weight:600;
+  padding:6px 10px;border-radius:8px;
+  display:inline-flex;align-items:center;gap:5px;
+  transition:all .16s ease;white-space:nowrap;
+}
+.tool-btn:hover{background:var(--blue-soft);border-color:#b8ccf4;color:var(--blue)}
+.tool-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+
+/* Slides Viewport */
+.slides-viewport{
+  flex:1;min-height:0;position:relative;
+  padding:14px 20px 10px;
+  display:flex;flex-direction:column;
+}
+.slide{
+  display:none;flex:1;min-height:0;flex-direction:column;
+  animation:slideFade .28s ease both;
+}
+.slide.active{display:flex}
+@keyframes slideFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Shared Slide Header */
+.slide-head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  margin-bottom:12px;padding-bottom:9px;
+  border-bottom:2px solid rgba(16,52,96,.1);
+  flex:0 0 auto;
+}
+.slide-head-left{display:flex;flex-direction:column;gap:3px}
+.slide-kicker{
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  letter-spacing:.12em;color:var(--blue);text-transform:uppercase;
+}
+.slide-title{
+  margin:0;font-size:clamp(20px,2vw,27px);font-weight:800;
+  color:var(--navy);letter-spacing:.01em;line-height:1.15;
+}
+.slide-sub{font-size:13px;color:var(--muted);margin-left:auto;text-align:right;max-width:490px}
+
+/* Cards & Panels */
+.card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:14px;
+  box-shadow:var(--shadow);
+  min-width:0;min-height:0;
+}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:var(--blue-soft);color:var(--blue);white-space:nowrap;
+}
+.pill.teal{background:var(--teal-soft);color:var(--teal)}
+.pill.amber{background:var(--amber-soft);color:var(--amber)}
+.pill.red{background:var(--red-soft);color:var(--red)}
+.pill.navy{background:rgba(16,52,96,.09);color:var(--navy)}
+
+/* Bottom Footer Deck Bar */
+.deck-footer{
+  flex:0 0 46px;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:0 20px;
+  background:rgba(255,255,255,.92);
+  border-top:1px solid var(--line);
+}
+.footer-left{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.footer-progress{
+  flex:1;max-width:460px;height:6px;border-radius:999px;
+  background:#e2eaf4;overflow:hidden;
+}
+.footer-progress > span{
+  display:block;height:100%;background:linear-gradient(90deg,var(--navy),var(--blue),var(--cyan));
+  border-radius:999px;transition:width .28s ease;
+}
+.footer-controls{display:flex;align-items:center;gap:8px}
+.nav-btn{
+  appearance:none;border:1px solid var(--line-strong);background:#fff;
+  color:var(--navy);font-size:12.5px;font-weight:700;
+  padding:6px 13px;border-radius:8px;transition:.16s;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.nav-btn:hover:not(:disabled){background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.nav-btn:disabled{opacity:.38;cursor:not-allowed}
+.nav-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.nav-btn.primary:hover:not(:disabled){background:var(--blue);border-color:var(--blue);color:#fff}
+.kbd-guide{font-size:11px;color:var(--muted-2);white-space:nowrap}
+
+/* Speaker Notes Drawer */
+.notes-drawer{
+  position:fixed;right:18px;bottom:56px;width:min(440px,calc(100vw - 36px));
+  max-height:56vh;display:none;flex-direction:column;
+  background:rgba(16,38,66,.96);color:#eaf4ff;
+  border:1px solid rgba(130,190,255,.28);border-radius:14px;
+  box-shadow:0 20px 44px rgba(8,22,42,.36);z-index:60;overflow:hidden;
+}
+.notes-drawer.open{display:flex;animation:slideFade .2s ease}
+.notes-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px;background:rgba(255,255,255,.06);
+  border-bottom:1px solid rgba(255,255,255,.1);
+}
+.notes-head strong{font-size:13px;color:#8ed0ff}
+.notes-head span{font-family:var(--mono);font-size:11px;color:#a9c4e0}
+.notes-close{
+  appearance:none;border:0;background:rgba(255,255,255,.1);color:#fff;
+  width:24px;height:24px;border-radius:6px;font-size:13px;
+}
+.notes-body{padding:12px 14px;overflow-y:auto;font-size:13px;line-height:1.68;color:#dcebfa}
+.notes-body p{margin:0 0 8px}
+.notes-body p:last-child{margin:0}
+.notes-body b{color:#ffd678}
+
+/* ================= SLIDE 1: COVER ================= */
+.cover-wrap{
+  flex:1;min-height:0;display:grid;
+  grid-template-columns:1.18fr .82fr;gap:22px;align-items:center;
+  padding:8px 12px;
+}
+.cover-main{display:flex;flex-direction:column;gap:18px}
+.ucas-tag{
+  display:inline-flex;align-items:center;gap:9px;width:fit-content;
+  padding:7px 14px;border-radius:999px;
+  background:#fff;border:1px solid var(--line-strong);
+  box-shadow:var(--shadow-sm);font-size:12.5px;font-weight:700;color:var(--navy);
+}
+.ucas-dot{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan))}
+.cover-title{
+  margin:0;font-size:clamp(34px,4vw,54px);font-weight:900;
+  line-height:1.12;color:var(--navy);letter-spacing:-.01em;
+}
+.cover-title span{
+  background:linear-gradient(120deg,var(--blue),var(--cyan));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.cover-lead{
+  margin:0;font-size:clamp(15px,1.35vw,18px);line-height:1.65;color:var(--muted);max-width:640px;
+}
+.cover-pillars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:4px}
+.pillar{
+  background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 14px;
+  box-shadow:var(--shadow-sm);transition:transform .2s,border-color .2s;cursor:pointer;
+}
+.pillar:hover{transform:translateY(-2px);border-color:var(--blue)}
+.pillar .pnum{font-family:var(--mono);font-size:11px;font-weight:800;color:var(--blue);margin-bottom:5px}
+.pillar h3{margin:0 0 4px;font-size:14px;color:var(--navy)}
+.pillar p{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}
+.cover-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.cta-btn{
+  appearance:none;border:0;border-radius:11px;padding:12px 22px;
+  background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;
+  font-size:14.5px;font-weight:700;box-shadow:0 10px 22px rgba(27,75,132,.26);
+  display:inline-flex;align-items:center;gap:8px;transition:transform .16s,box-shadow .16s;
+}
+.cta-btn:hover{transform:translateY(-1px);box-shadow:0 14px 26px rgba(43,99,217,.3)}
+.cta-ghost{
+  appearance:none;border:1px solid var(--line-strong);border-radius:11px;padding:11px 18px;
+  background:#fff;color:var(--navy);font-size:13.5px;font-weight:700;transition:.16s;
+}
+.cta-ghost:hover{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+
+.cover-visual{
+  background:linear-gradient(160deg,#0f2d54,#154074 58%,#0f355c);
+  border-radius:20px;padding:22px;color:#eaf4ff;
+  box-shadow:0 22px 44px rgba(16,52,96,.24);
+  display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden;
+}
+.cover-visual::after{
+  content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle,rgba(104,212,255,.22),transparent 70%);pointer-events:none;
+}
+.cv-top{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:11px;color:#93c5fd}
+.cv-layer{
+  background:rgba(255,255,255,.07);border:1px solid rgba(155,205,255,.2);
+  border-radius:12px;padding:12px 14px;
+}
+.cv-layer-title{font-size:11.5px;font-weight:700;color:#93d7ff;margin-bottom:8px;display:flex;justify-content:space-between}
+.cv-ram-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cv-box{
+  background:rgba(7,22,42,.55);border:1px solid rgba(145,200,255,.22);
+  border-radius:8px;padding:8px;text-align:center;font-family:var(--mono);
+}
+.cv-box span{display:block;font-size:10px;color:#95b5d6}
+.cv-box strong{font-size:15px;color:#fff}
+.cv-box.dirty{border-color:rgba(251,191,36,.6);background:rgba(180,105,12,.22)}
+.cv-box.dirty strong{color:#ffd87a}
+.cv-arrow-row{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  font-size:11.5px;color:#9bd6ff;font-weight:600;
+}
+.cv-log{
+  font-family:var(--mono);font-size:12px;line-height:1.7;
+  background:rgba(255,250,238,.96);color:#1f3142;
+  border-radius:10px;padding:10px 12px;
+}
+.cv-log .hi-u{color:#c0392b;font-weight:700}
+.cv-log .hi-k{color:#128068;font-weight:700}
+
+/* ================= SLIDE 2: ARCHITECTURE & LOG TYPES ================= */
+.s2-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.18fr .82fr;gap:16px}
+.arch-card{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.mode-switch{display:flex;gap:8px;flex-wrap:wrap}
+.seg-btn{
+  appearance:none;border:1px solid var(--line-strong);background:var(--surface-2);
+  color:var(--muted);padding:7px 13px;border-radius:9px;font-size:12.5px;font-weight:700;
+  transition:.18s;
+}
+.seg-btn:hover{border-color:var(--blue);color:var(--blue)}
+.seg-btn.active{background:var(--navy);border-color:var(--navy);color:#fff}
+.seg-btn.danger.active{background:var(--red);border-color:var(--red);color:#fff}
+.seg-btn.teal.active{background:var(--teal);border-color:var(--teal);color:#fff}
+
+.arch-stage{
+  flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;gap:14px;
+  padding:18px 16px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+}
+.layer-box{
+  border-radius:12px;padding:16px 16px;border:1.5px solid var(--line-strong);
+  background:#fff;transition:all .3s ease;position:relative;
+}
+.arch-bridge{
+  display:flex;align-items:center;justify-content:center;gap:18px;padding:4px 0;
+}
+.arch-arrow-tag{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;
+  background:#fff;border:1px solid var(--line-strong);font-size:12px;font-weight:700;color:var(--navy);
+  box-shadow:var(--shadow-sm);
+}
+.layer-box.ram{border-color:#9fc2f5;background:linear-gradient(135deg,#f8fbff,#eef5ff)}
+.layer-box.ram.wiped{
+  border-color:#e58b95;background:repeating-linear-gradient(-45deg,#fff4f5,#fff4f5 10px,#ffe9ec 10px,#ffe9ec 20px);
+}
+.layer-box.disk{border-color:#8cccb9;background:linear-gradient(135deg,#f8fdfb,#eefaf5)}
+.layer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.layer-head strong{font-size:13.5px;color:var(--navy);display:flex;align-items:center;gap:7px}
+.mem-cells{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mem-cell{
+  border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff;
+  display:flex;align-items:center;justify-content:space-between;transition:.25s;
+}
+.mem-cell.dirty{border-color:#eab354;background:#fffaf0}
+.mem-cell.lost{opacity:.42;filter:grayscale(1);border-style:dashed}
+.mem-cell.ok{border-color:#6bc2a8;background:#f0fbf7}
+.mem-cell .mc-name{font-size:12px;font-weight:700;color:var(--muted)}
+.mem-cell .mc-val{font-family:var(--mono);font-size:17px;font-weight:800;color:var(--navy)}
+.mem-cell .mc-tag{font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px;background:#edf2f7;color:var(--muted)}
+.mem-cell.dirty .mc-tag{background:var(--amber-soft);color:var(--amber)}
+.mem-cell.ok .mc-tag{background:var(--teal-soft);color:var(--teal)}
+.arch-explain{
+  padding:11px 14px;border-radius:10px;background:#edf4ff;border-left:4px solid var(--blue);
+  font-size:13px;line-height:1.6;color:var(--ink);
+}
+.arch-explain.crash{background:var(--red-soft);border-left-color:var(--red)}
+.arch-explain.recover{background:var(--teal-soft);border-left-color:var(--teal)}
+
+.s2-right{display:flex;flex-direction:column;gap:12px;min-height:0}
+.log-spec-card{padding:15px 16px;flex:1;display:flex;flex-direction:column;gap:9px}
+.spec-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.spec-table th{
+  text-align:left;padding:7px 8px;background:var(--surface-2);color:var(--navy);
+  border-bottom:1.5px solid var(--line-strong);font-size:12px;
+}
+.spec-table td{padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.spec-table tr:last-child td{border-bottom:0}
+.code-chip{
+  font-family:var(--mono);font-weight:700;font-size:12px;
+  padding:2px 6px;border-radius:5px;background:var(--blue-soft);color:var(--navy);white-space:nowrap;
+}
+.insight-card{
+  padding:13px 16px;background:linear-gradient(135deg,#103460,#1c4d88);color:#fff;border-radius:14px;
+  box-shadow:var(--shadow);
+}
+.insight-card h3{margin:0 0 6px;font-size:14px;color:#93d7ff}
+.insight-card p{margin:0;font-size:12.5px;line-height:1.62;color:#e5f1ff}
+
+/* ================= SLIDE 3: RULES & FLOWCHART ================= */
+.s3-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.15fr;gap:16px}
+.rules-col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.rule-box{padding:15px 16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.rule-box h3{margin:0;font-size:15px;color:var(--navy);display:flex;align-items:center;justify-content:space-between}
+.seq-flow{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 12px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);
+}
+.seq-node{
+  flex:1;padding:9px 10px;border-radius:9px;background:#fff;border:1.5px solid var(--line-strong);
+  text-align:center;font-size:12.5px;font-weight:700;color:var(--navy);
+}
+.seq-node small{display:block;font-weight:500;font-size:11px;color:var(--muted);margin-top:2px}
+.seq-node.first{border-color:var(--blue);background:var(--blue-soft)}
+.seq-node.second{border-color:var(--teal);background:var(--teal-soft);color:var(--teal)}
+.seq-arrow{font-size:18px;font-weight:900;color:var(--blue);flex:0 0 auto}
+.rule-reason{font-size:12.5px;line-height:1.6;color:var(--muted);margin:0}
+.rule-reason b{color:var(--ink)}
+
+.flow-card{padding:15px 16px;display:flex;flex-direction:column;gap:10px}
+.flow-svg-wrap{
+  flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px;
+}
+.flow-svg{width:100%;height:100%;max-height:390px}
+.fn-node{cursor:pointer;transition:filter .18s}
+.fn-node:hover{filter:brightness(.96)}
+.fn-node.selected rect,.fn-node.selected polygon{stroke-width:2.6;filter:drop-shadow(0 4px 10px rgba(43,99,217,.22))}
+.flow-detail{
+  padding:10px 13px;border-radius:10px;background:#edf4ff;border:1px solid #c7dbfb;
+  font-size:12.5px;line-height:1.55;color:var(--navy);min-height:48px;
+}
+
+/* ================= SLIDE 4: CORE INTERACTIVE LAB ================= */
+.lab-shell{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
+.lab-topbar{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 12px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);
+  flex-wrap:wrap;
+}
+.phase-tabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.p-tab{
+  appearance:none;border:0;background:transparent;color:var(--muted);
+  font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:8px;
+  display:inline-flex;align-items:center;gap:5px;transition:.16s;
+}
+.p-tab span{font-family:var(--mono);font-size:11px;opacity:.75}
+.p-tab:hover{background:var(--blue-soft);color:var(--blue)}
+.p-tab.active{background:var(--blue);color:#fff;box-shadow:0 3px 9px rgba(43,99,217,.24)}
+.p-tab.active span{opacity:1;color:#d6e6ff}
+.tx-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tx-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--line);font-size:12px;color:var(--ink);
+}
+.tx-chip b{font-family:var(--mono);color:var(--navy)}
+.tx-chip .st{
+  font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;
+  background:#e8eef6;color:var(--muted);
+}
+.tx-chip.run .st{background:var(--blue-soft);color:var(--blue)}
+.tx-chip.ok .st{background:var(--teal-soft);color:var(--teal)}
+.tx-chip.bad .st{background:var(--red-soft);color:var(--red)}
+.tx-chip.warn .st{background:var(--amber-soft);color:var(--amber)}
+
+.lab-main{
+  flex:1;min-height:0;
+  display:grid;
+  grid-template-columns:minmax(225px,.78fr) minmax(420px,1.42fr) minmax(255px,.88fr);
+  gap:12px;
+  position:relative;
+}
+#labWire{
+  position:absolute;inset:0;width:100%;height:100%;
+  pointer-events:none;z-index:15;overflow:visible;
+}
+.wire-path{fill:none;stroke-width:2.5;stroke-dasharray:6 5;animation:wireDash 1.4s linear infinite}
+@keyframes wireDash{to{stroke-dashoffset:-22}}
+#labWire.paused .wire-path{animation-play-state:paused}
+
+/* Left Col: Log Buffer + Persistent Log */
+.log-col{
+  padding:11px 12px;display:flex;flex-direction:column;gap:8px;
+}
+.col-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.col-head h3{margin:0;font-size:13.5px;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px}
+.col-head small{font-size:11px;color:var(--muted)}
+
+.log-buf-box{
+  border:1.5px dashed #8bb3eb;border-radius:9px;padding:7px 9px;
+  background:linear-gradient(135deg,#f4f8ff,#ebf3ff);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:38px;transition:all .25s;
+}
+.log-buf-box.active{border-style:solid;border-color:var(--blue);background:#e4eeff;box-shadow:0 0 0 3px rgba(43,99,217,.12)}
+.log-buf-box.wiped{border-color:#e58b95;background:#fff0f1;color:var(--red)}
+.log-buf-label{font-size:10.5px;font-weight:800;color:var(--blue);white-space:nowrap}
+.log-buf-box.wiped .log-buf-label{color:var(--red)}
+.log-buf-code{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.log-tape-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.log-paper{
+  position:relative;flex:1;min-height:0;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#fffef9,#fdf5e4);
+  border:1px solid #e3d5b7;border-radius:10px;
+  padding:5px 8px 5px 12px;
+  box-shadow:inset 0 1px 0 #fff, 0 6px 16px rgba(130,98,42,.08);
+}
+.log-paper::before{
+  content:"";position:absolute;left:31px;top:0;bottom:0;width:1px;background:rgba(196,86,78,.22);
+}
+.l-row{
+  position:relative;z-index:1;flex:1;min-height:0;
+  display:grid;grid-template-columns:22px minmax(0,1fr) 36px;align-items:center;gap:6px;
+  border-bottom:1px dashed rgba(90,74,48,.16);
+  padding:0 3px;font-family:var(--mono);font-size:clamp(10.5px,.95vw,12.5px);
+  transition:background .22s,box-shadow .22s;
+}
+.l-row:last-child{border-bottom:0}
+.l-row .ln{color:#a1855b;font-size:.85em;font-weight:700}
+.l-row .lcode{color:#1f3040;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l-row .lbadge{font-family:var(--sans);font-size:10px;font-weight:800;text-align:right;white-space:nowrap}
+.l-row.empty .lcode{color:#d3c7b0;font-weight:400}
+.l-row.empty .ln{opacity:.45}
+.l-row.active{background:rgba(43,99,217,.14);box-shadow:inset 3px 0 0 var(--blue);border-radius:4px}
+.l-row.active.undo{background:rgba(217,119,6,.16);box-shadow:inset 3px 0 0 var(--amber)}
+.l-row.active.keep{background:rgba(18,128,104,.15);box-shadow:inset 3px 0 0 var(--teal)}
+.l-row.done-undo .lbadge{color:var(--red)}
+.l-row.done-keep .lbadge{color:var(--teal)}
+.l-row.done-abort .lbadge{color:var(--blue)}
+.l-row.fresh{animation:rowPop .42s ease both}
+@keyframes rowPop{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+
+.scan-ptr{
+  position:absolute;right:-19px;top:0;z-index:8;
+  width:24px;height:24px;border-radius:7px;
+  background:var(--blue);color:#fff;font-size:15px;font-weight:900;
+  display:grid;place-items:center;
+  transform:translateY(-50%);
+  box-shadow:0 3px 10px rgba(43,99,217,.4);
+  transition:top .42s cubic-bezier(.2,.8,.2,1), opacity .2s;
+  opacity:0;pointer-events:none;
+}
+.scan-ptr.visible{opacity:1}
+.scan-ptr::before{
+  content:"";position:absolute;left:-4px;width:8px;height:8px;background:var(--blue);
+  transform:rotate(45deg);z-index:-1;
+}
+.log-foot{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;color:var(--muted);padding-top:2px;
+}
+.log-foot strong{font-family:var(--mono);color:var(--blue)}
+
+/* Center Col: Graphical Memory (RAM) + Graphical Disk (Coins + 3D Cylinder + Set S) */
+.stage-col{
+  padding:11px 12px;display:flex;flex-direction:column;gap:9px;
+  transition:border-color .28s,box-shadow .28s;
+}
+.stage-col.crash{
+  border-color:#e58591;
+  box-shadow:0 0 0 2px rgba(201,59,75,.14), var(--shadow);
+}
+.stage-col.final{
+  border-color:#6bc6ab;
+  box-shadow:0 0 0 2px rgba(18,128,104,.12), var(--shadow);
+}
+
+/* RAM Buffer Pool Section */
+.ram-zone{
+  border:1.5px solid #aac7f0;border-radius:12px;
+  background:linear-gradient(180deg,#f5f9ff,#ebf3ff);
+  padding:9px 11px;display:flex;flex-direction:column;gap:7px;
+  position:relative;transition:all .3s ease;flex:0 0 auto;
+}
+.ram-zone.crashed{
+  border-color:#e47a86;
+  background:repeating-linear-gradient(-45deg,#fff3f4,#fff3f4 10px,#ffe6e9 10px,#ffe6e9 20px);
+  animation:shake .45s ease;
+}
+@keyframes shake{0%,100%{transform:translateX(0)}22%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-2px)}}
+.zone-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.zone-head-title{font-size:12px;font-weight:800;color:var(--navy);display:flex;align-items:center;gap:6px}
+.zone-chip{
+  font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;
+  background:#fff;border:1px solid #c3d7f4;color:var(--blue);
+}
+.ram-zone.crashed .zone-chip{background:var(--red);border-color:var(--red);color:#fff}
+
+.ram-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;position:relative}
+.ram-page{
+  background:#fff;border:1.5px solid #d4e2f4;border-radius:10px;
+  padding:7px 10px;display:flex;flex-direction:column;gap:3px;
+  transition:all .26s ease;position:relative;
+}
+.ram-page.dirty{
+  border-color:#e8a83e;background:#fffbf2;
+  box-shadow:0 4px 12px rgba(217,119,6,.1);
+}
+.ram-page.focus{
+  border-color:var(--blue);box-shadow:0 0 0 3px rgba(43,99,217,.14);
+}
+.ram-page.flushed{border-color:#72c7ad;background:#f2fcf8}
+.ram-page.wiped{
+  opacity:.32;border-style:dashed;border-color:#d89098;background:#fff;
+}
+.rp-top{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:var(--muted)}
+.rp-badge{
+  font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:4px;
+  background:#edf2f7;color:var(--muted);
+}
+.ram-page.dirty .rp-badge{background:var(--amber-soft);color:var(--amber)}
+.ram-page.flushed .rp-badge{background:var(--teal-soft);color:var(--teal)}
+.rp-val{font-family:var(--mono);font-size:18px;font-weight:800;color:var(--navy);line-height:1.15}
+.ram-page.dirty .rp-val{color:var(--amber)}
+.ram-wipe-banner{
+  display:none;position:absolute;inset:0;border-radius:9px;
+  background:rgba(190,34,54,.86);color:#fff;
+  align-items:center;justify-content:center;gap:8px;
+  font-size:13px;font-weight:800;letter-spacing:.04em;backdrop-filter:blur(1.5px);
+}
+.ram-zone.crashed .ram-wipe-banner{display:flex;animation:slideFade .25s ease}
+
+/* Bus Divider between RAM & Disk */
+.io-divider{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:11px;font-weight:700;color:var(--muted);flex:0 0 auto;
+}
+.io-divider::before,.io-divider::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line-strong),transparent)}
+.io-pill{
+  padding:3px 10px;border-radius:999px;background:var(--amber-soft);
+  border:1px solid rgba(184,107,8,.25);color:var(--amber);font-size:11px;font-weight:700;
+}
+.stage-col.crash .io-pill{background:var(--red-soft);border-color:rgba(201,59,75,.3);color:var(--red)}
+.stage-col.final .io-pill{background:var(--teal-soft);border-color:rgba(18,128,104,.3);color:var(--teal)}
+
+/* Disk Section: Coin Stacks + 3D Cylinder + Set S */
+.disk-zone{
+  flex:1;min-height:0;border:1.5px solid #9fd2c3;border-radius:12px;
+  background:linear-gradient(180deg,#f9fefc,#eef9f6);
+  padding:9px 11px;display:flex;flex-direction:column;gap:8px;
+}
+.disk-accounts{
+  flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;
+}
+.coin-card{
+  position:relative;overflow:hidden;border-radius:11px;
+  border:1.5px solid #d5e4ef;
+  background:radial-gradient(circle at 50% 62%, rgba(245,197,109,.22), transparent 50%),linear-gradient(180deg,#ffffff,#f3f9ff);
+  padding:26px 8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  transition:all .26s ease;min-height:136px;
+}
+.coin-card::after{
+  content:attr(data-acct);position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+  font-family:var(--mono);font-size:88px;font-weight:900;color:rgba(16,52,96,.045);pointer-events:none;
+}
+.coin-card.focus{border-color:#d98b1e;box-shadow:0 0 0 3px rgba(217,139,30,.15)}
+.coin-card.undo{border-color:#dd6472;background:linear-gradient(180deg,#fff9f9,#fff1f2)}
+.coin-card.keep{border-color:#4eb596;background:linear-gradient(180deg,#f7fffc,#ebf9f4)}
+.coin-card.pop{animation:cardPop .48s ease}
+@keyframes cardPop{0%{transform:scale(1)}40%{transform:scale(1.03)}100%{transform:scale(1)}}
+.cc-top{
+  position:absolute;left:9px;right:9px;top:8px;
+  display:flex;align-items:center;justify-content:space-between;z-index:2;
+}
+.cc-name{font-size:12px;font-weight:800;color:var(--navy)}
+.cc-badge{
+  font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;
+  opacity:0;transform:scale(.8);transition:.2s;
+}
+.cc-badge.undo{opacity:1;transform:scale(1);background:#ffe3e6;color:var(--red)}
+.cc-badge.keep{opacity:1;transform:scale(1);background:#daf5ec;color:var(--teal)}
+.coin-stack{position:relative;width:64px;height:78px;margin-top:4px;z-index:2}
+.coin{
+  position:absolute;left:50%;bottom:calc(var(--i) * 12px);
+  width:52px;height:11.5px;border-radius:50%;transform:translateX(-50%);
+  background:linear-gradient(180deg,#fff2bd 0%,#f5c95d 45%,#d69324 76%,#a46411 100%);
+  border:1px solid rgba(110,69,14,.5);
+  box-shadow:0 3px 6px rgba(90,56,10,.24), inset 0 1px 0 rgba(255,255,255,.68);
+  animation:coinDrop .3s ease both;
+}
+@keyframes coinDrop{from{opacity:0;transform:translate(-50%,-10px) scale(.85)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.cc-amount{font-family:var(--mono);font-size:clamp(21px,2vw,28px);font-weight:900;color:#875100;line-height:1.1;z-index:2}
+.cc-amount small{font-size:.58em;color:#b27918;margin-right:1px}
+.cc-delta{font-size:10px;color:var(--muted);font-family:var(--mono);z-index:2;margin-top:1px}
+
+.disk-bottom{
+  flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;
+}
+.disk-cyl-card{
+  display:flex;align-items:center;gap:10px;padding:7px 11px;
+  border-radius:10px;background:#fff;border:1px solid #d5e6ee;
+}
+.disk-svg{width:62px;height:44px;flex:0 0 auto;filter:drop-shadow(0 5px 6px rgba(16,52,96,.18));transition:.25s}
+.disk-svg.pulse{animation:diskPulse .55s ease}
+@keyframes diskPulse{0%{transform:scale(1)}40%{transform:scale(1.09);filter:drop-shadow(0 0 12px rgba(12,133,173,.65))}100%{transform:scale(1)}}
+.disk-meta{min-width:0}
+.disk-meta strong{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--navy)}
+.disk-meta .led{width:7px;height:7px;border-radius:50%;background:#18a27c;box-shadow:0 0 7px rgba(24,162,124,.5)}
+.stage-col.crash .disk-meta .led{background:var(--red);box-shadow:0 0 8px rgba(201,59,75,.7)}
+.disk-meta span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+.set-s-card{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 12px;border-radius:10px;
+  background:linear-gradient(135deg,#ecfcf7,#f8fffd);
+  border:1.5px solid #96d8c3;transition:.25s;
+}
+.set-s-card.pop{animation:cardPop .45s ease}
+.set-s-card .sl{font-size:11px;font-weight:800;color:var(--teal)}
+.set-s-card .sn{font-size:10px;color:#557d73;margin-top:2px}
+.set-s-val{
+  font-family:var(--mono);font-size:18px;font-weight:900;color:var(--teal);
+  padding:4px 10px;border-radius:8px;background:#fff;border:1px dashed #8bcab6;min-width:68px;text-align:center;
+}
+
+/* Right Col: Explanation + Why + Algorithm Rules */
+.explain-col{padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.story-card{
+  padding:11px 13px;border-radius:11px;border:1px solid #d4e2f7;
+  background:linear-gradient(135deg,#f2f7ff,#fbfdff);transition:.25s;
+}
+.story-card.undo{background:linear-gradient(135deg,#fff7ea,#fffdf8);border-color:#f0d6a8}
+.story-card.keep{background:linear-gradient(135deg,#eafaf4,#f7fdfb);border-color:#b8e5d5}
+.story-card.crash{background:linear-gradient(135deg,#fff0f2,#fffafb);border-color:#f1c2c8}
+.story-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px}
+.story-eyebrow{font-family:var(--mono);font-size:11px;font-weight:800;color:var(--blue)}
+.story-card.undo .story-eyebrow{color:var(--amber)}
+.story-card.keep .story-eyebrow{color:var(--teal)}
+.story-card.crash .story-eyebrow{color:var(--red)}
+.story-card h4{margin:0 0 4px;font-size:16px;font-weight:800;color:var(--navy);line-height:1.25}
+.story-card p{margin:0;font-size:12.5px;line-height:1.58;color:#344c66}
+
+.op-card{
+  padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#fff;
+  display:flex;flex-direction:column;gap:6px;
+}
+.op-code{
+  font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--blue);
+  background:var(--surface-2);padding:6px 9px;border-radius:7px;border:1px solid #e3ebf6;
+}
+.op-diff{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+.op-diff strong{font-family:var(--mono);color:var(--navy)}
+.op-diff .after{color:var(--teal)}
+
+.why-card{
+  padding:9px 11px;border-radius:10px;border:1px solid #dce6f3;background:#f8fbff;flex:1;min-height:0;overflow-y:auto;
+}
+.why-card h5{margin:0 0 4px;font-size:12px;color:var(--navy);display:flex;align-items:center;gap:5px}
+.why-card p{margin:0;font-size:12px;line-height:1.6;color:#445c76}
+
+.algo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:0 0 auto}
+.algo-item{
+  display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;
+  border:1px solid var(--line);background:#fff;font-size:11.5px;color:var(--muted);transition:.2s;
+}
+.algo-item i{
+  font-style:normal;width:18px;height:18px;border-radius:5px;flex:0 0 18px;
+  display:grid;place-items:center;font-family:var(--mono);font-size:10.5px;font-weight:800;
+  background:#edf2f7;color:var(--muted);
+}
+.algo-item.active{background:var(--blue-soft);border-color:#b5cdf7;color:var(--blue);font-weight:700}
+.algo-item.active i{background:var(--blue);color:#fff}
+.algo-item.done{background:var(--teal-soft);border-color:#bce4d6;color:var(--teal)}
+.algo-item.done i{background:var(--teal);color:#fff}
+
+/* Lab Control Strip */
+.lab-controls{
+  flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:7px 12px;background:#fff;border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow-sm);
+}
+.ctl-btn{
+  appearance:none;border:1px solid var(--line-strong);background:#fff;
+  color:var(--navy);font-size:12px;font-weight:700;
+  padding:6px 11px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;transition:.15s;
+}
+.ctl-btn:hover:not(:disabled){background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.ctl-btn:disabled{opacity:.38;cursor:not-allowed}
+.ctl-btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;min-width:96px;justify-content:center}
+.ctl-btn.primary:hover{background:#1f52c4}
+.ctl-btn.primary.playing{background:var(--amber);border-color:var(--amber)}
+.lab-range{flex:1;min-width:140px;accent-color:var(--blue);cursor:pointer}
+.lab-speed{
+  border:1px solid var(--line-strong);border-radius:8px;background:#fff;
+  padding:5px 7px;font-size:12px;color:var(--navy);font-weight:600;
+}
+.step-badge{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--navy);min-width:58px;text-align:center}
+
+/* ================= SLIDE 5 & 6: EDGE CASES & COUNTEREXAMPLES LABS ================= */
+.sublab-tabs{display:flex;gap:8px;margin-bottom:10px;flex:0 0 auto;flex-wrap:wrap}
+.subtab{
+  appearance:none;border:1.5px solid var(--line-strong);background:#fff;
+  color:var(--muted);padding:8px 14px;border-radius:10px;
+  font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px;transition:.18s;
+}
+.subtab:hover{border-color:var(--blue);color:var(--blue)}
+.subtab.active{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 5px 14px rgba(16,52,96,.16)}
+.subtab.danger.active{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 5px 14px rgba(201,59,75,.2)}
+
+.sublab-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.35fr .9fr;gap:14px}
+.mini-stage{padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+.mini-explain{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+
+.compare-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+.cmp-box{
+  border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-2);
+  display:flex;flex-direction:column;gap:9px;
+}
+.cmp-box.good{border-color:#84cfb8;background:linear-gradient(180deg,#f5fdf9,#edf9f4)}
+.cmp-box.bad{border-color:#eba0a9;background:linear-gradient(180deg,#fff9f9,#fff0f2)}
+.cmp-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800}
+.cmp-box.good .cmp-head{color:var(--teal)}
+.cmp-box.bad .cmp-head{color:var(--red)}
+.cmp-val-card{
+  background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+  display:flex;align-items:center;justify-content:space-between;margin-top:auto;
+}
+.cmp-val-card strong{font-family:var(--mono);font-size:24px;font-weight:900}
+.cmp-box.good .cmp-val-card strong{color:var(--teal)}
+.cmp-box.bad .cmp-val-card strong{color:var(--red)}
+
+.mini-log-list{display:flex;flex-direction:column;gap:5px}
+.ml-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 10px;border-radius:8px;background:#fff;border:1px solid var(--line);
+  font-family:var(--mono);font-size:12.5px;transition:.22s;
+}
+.ml-row.active{border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 3px 0 0 var(--blue);font-weight:700}
+.ml-row.undo{border-color:#eab354;background:var(--amber-soft);box-shadow:inset 3px 0 0 var(--amber)}
+.ml-row.keep{border-color:#74c7ad;background:var(--teal-soft);box-shadow:inset 3px 0 0 var(--teal)}
+.ml-row.lost{border-color:#e58b95;background:var(--red-soft);text-decoration:line-through;color:var(--red)}
+.ml-row .tag-sm{font-family:var(--sans);font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:#edf2f7;color:var(--muted)}
+.ml-row.undo .tag-sm{background:#ffe5c2;color:var(--amber)}
+.ml-row.keep .tag-sm{background:#d7f3ea;color:var(--teal)}
+.ml-row.lost .tag-sm{background:#ffd9de;color:var(--red)}
+
+.dual-mem-disk{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+.sandbox-layer{
+  border:1.5px solid var(--line-strong);border-radius:12px;padding:12px;
+  display:flex;flex-direction:column;gap:9px;background:#fff;transition:.28s;
+}
+.sandbox-layer.ram{border-color:#9fc2f5;background:linear-gradient(180deg,#f6faff,#edf4ff)}
+.sandbox-layer.ram.wiped{
+  border-color:#e47a86;
+  background:repeating-linear-gradient(-45deg,#fff3f4,#fff3f4 10px,#ffe6e9 10px,#ffe6e9 20px);
+}
+.sandbox-layer.disk{border-color:#8cccb9;background:linear-gradient(180deg,#f7fdfb,#edf9f4)}
+.sandbox-layer.disk.corrupt{border-color:#e47a86;background:linear-gradient(180deg,#fff7f8,#ffecee)}
+.sb-kv{
+  background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 11px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.sb-kv strong{font-family:var(--mono);font-size:19px}
+.cmp-trace{
+  display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+  padding:10px 10px;border-radius:9px;background:rgba(255,255,255,.82);border:1px dashed var(--line-strong);
+  font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--navy);
+}
+.cmp-trace .step-chip{padding:3px 8px;border-radius:6px;background:#edf2f7;color:var(--muted)}
+.cmp-trace .step-chip.cur-ok{background:var(--teal-soft);color:var(--teal);border:1px solid #96d8c3}
+.cmp-trace .step-chip.cur-bad{background:var(--red-soft);color:var(--red);border:1px solid #eba0a9}
+.sb-timeline{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:auto;
+}
+.sb-tstep{
+  padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:#fff;
+  font-size:11px;color:var(--muted);text-align:center;line-height:1.35;
+}
+.sb-tstep b{display:block;font-family:var(--mono);font-size:10.5px;color:var(--navy);margin-bottom:2px}
+.sb-tstep.done{background:var(--blue-soft);border-color:#bfd4fa;color:var(--navy)}
+.sb-tstep.active{background:var(--red-soft);border-color:#e58b95;color:var(--red);font-weight:700}
+.sb-tstep.active b{color:var(--red)}
+.ram-wipe-mini{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  border-radius:10px;background:rgba(201,59,75,.1);border:1.5px dashed rgba(201,59,75,.45);
+  color:var(--red);font-weight:800;font-size:13px;padding:12px;text-align:center;
+}
+.verdict-banner{
+  padding:11px 14px;border-radius:11px;font-size:13px;font-weight:700;line-height:1.55;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--navy);
+}
+.verdict-banner.fail{background:var(--red-soft);border-color:#eba0a9;color:#9f1e2e}
+.verdict-banner.ok{background:var(--teal-soft);border-color:#94d8c3;color:#0e6752}
+
+/* ================= SLIDE 7: SUMMARY & EVOLUTION ================= */
+.s7-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px}
+.kw-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;flex:0 0 auto}
+.kw-card{
+  background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 13px;
+  box-shadow:var(--shadow-sm);
+}
+.kw-card .kn{
+  width:24px;height:24px;border-radius:7px;background:var(--navy);color:#fff;
+  font-family:var(--mono);font-size:12px;font-weight:800;display:grid;place-items:center;margin-bottom:7px;
+}
+.kw-card h4{margin:0 0 4px;font-size:13.5px;color:var(--navy)}
+.kw-card p{margin:0;font-size:11.8px;line-height:1.5;color:var(--muted)}
+
+.evo-section{flex:1;min-height:0;display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+.evo-matrix{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.evo-table{width:100%;border-collapse:collapse;font-size:12.5px;flex:1}
+.evo-table th{
+  background:var(--navy);color:#fff;padding:8px 10px;text-align:left;font-size:12px;
+}
+.evo-table th:first-child{border-radius:8px 0 0 0}
+.evo-table th:last-child{border-radius:0 8px 0 0}
+.evo-table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.evo-table tr{cursor:pointer;transition:.16s}
+.evo-table tbody tr:hover{background:var(--blue-soft)}
+.evo-table tbody tr.active{background:#e4efff;font-weight:700}
+.evo-detail{
+  padding:16px 18px;display:flex;flex-direction:column;gap:10px;
+  background:linear-gradient(150deg,#103460,#18467d);color:#eaf4ff;border-radius:14px;
+  box-shadow:var(--shadow);
+}
+.evo-detail h3{margin:0;font-size:17px;color:#8fd4ff}
+.evo-detail p{margin:0;font-size:13px;line-height:1.68;color:#dcebfa}
+.evo-bullets{margin:4px 0 0;padding-left:18px;font-size:12.5px;line-height:1.7;color:#c8e2fc}
+
+/* ================= SLIDE 8: ENDING & Q&A ================= */
+.s8-wrap{
+  flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;padding:10px 16px;
+}
+.thanks-hero{text-align:center;max-width:740px}
+.thanks-hero h2{margin:0 0 8px;font-size:clamp(32px,3.6vw,48px);color:var(--navy);font-weight:900}
+.thanks-hero p{margin:0;font-size:15px;color:var(--muted);line-height:1.65}
+.qa-toggle-bar{display:flex;gap:10px;align-items:center;justify-content:center}
+.qa-grid{
+  width:min(1080px,100%);display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+}
+.qa-grid.open{display:grid;animation:slideFade .25s ease}
+.qa-card{
+  background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px;
+  box-shadow:var(--shadow-sm);cursor:pointer;transition:.18s;
+}
+.qa-card:hover{border-color:var(--blue)}
+.qa-q{font-size:13.5px;font-weight:800;color:var(--navy);display:flex;justify-content:space-between;gap:8px}
+.qa-a{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:12.5px;line-height:1.6;color:var(--muted);display:none}
+.qa-card.expanded .qa-a{display:block}
+.qa-card.expanded .qa-q span{color:var(--blue)}
+
+/* Responsive Adjustments */
+@media (max-width: 1180px){
+  .lab-main{grid-template-columns:minmax(205px,.82fr) minmax(350px,1.35fr) minmax(220px,.83fr);gap:9px}
+  .kw-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width: 960px){
+  body{overflow:auto}
+  .deck{height:auto;min-height:100dvh}
+  .cover-wrap,.s2-grid,.s3-grid,.lab-main,.sublab-grid,.evo-section,.qa-grid{grid-template-columns:1fr}
+  .kbd-guide{display:none}
+}
+@media (max-height: 760px){
+  .topbar{flex-basis:46px}
+  .deck-footer{flex-basis:40px}
+  .slides-viewport{padding:10px 16px 8px}
+  .slide-head{margin-bottom:8px;padding-bottom:6px}
+  .coin-card{min-height:106px}
+  .coin-stack{height:44px;margin-top:12px}
+  .coin{bottom:calc(var(--i) * 7px);width:36px;height:8px}
+}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <!-- TOP NAVIGATION -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">↶</div>
+      <div class="brand-text">
+        <strong>Undo 日志崩溃恢复</strong>
+        <span>中国科学院大学 · 《高级数据库系统》动画报告</span>
+      </div>
+    </div>
+
+    <nav class="slide-nav" id="slideNav" aria-label="幻灯片目录">
+      <button class="nav-pill active" data-slide="0"><span class="idx">01</span>封面</button>
+      <button class="nav-pill" data-slide="1"><span class="idx">02</span>内存与磁盘</button>
+      <button class="nav-pill" data-slide="2"><span class="idx">03</span>写规则与流程</button>
+      <button class="nav-pill" data-slide="3"><span class="idx">04</span>正常恢复动画</button>
+      <button class="nav-pill" data-slide="4"><span class="idx">05</span>边界情形实验</button>
+      <button class="nav-pill" data-slide="5"><span class="idx">06</span>异常与反例</button>
+      <button class="nav-pill" data-slide="6"><span class="idx">07</span>总结与演进</button>
+      <button class="nav-pill" data-slide="7"><span class="idx">08</span>致谢与问答</button>
+    </nav>
+
+    <div class="top-tools">
+      <button class="timer-chip" id="timerBtn" title="点击开始/暂停 6-7 分钟汇报计时（右键重置）">
+        <span class="tdot"></span><span id="timerText">00:00</span>
+      </button>
+      <button class="tool-btn" id="notesBtn" title="打开/关闭演讲稿与时间分配 (快捷键 N)">📝 讲稿</button>
+      <button class="tool-btn" id="fsBtn" title="全屏演示 (快捷键 F)">⛶ 全屏</button>
+    </div>
+  </header>
+
+  <!-- SLIDES VIEWPORT -->
+  <main class="slides-viewport">
+
+    <!-- ==================== SLIDE 1: COVER ==================== -->
+    <section class="slide active" data-slide="0">
+      <div class="cover-wrap">
+        <div class="cover-main">
+          <div class="ucas-tag"><span class="ucas-dot"></span>中国科学院大学 · 《高级数据库系统》分组大作业</div>
+          <h1 class="cover-title"><span>Undo 日志</span><br>数据库崩溃恢复机制</h1>
+          <p class="cover-lead">
+            从<strong>易失性内存缓冲池（Buffer Pool）</strong>到<strong>持久化磁盘与日志</strong>，以交互式可视化动画完整拆解事务执行、断电崩溃、逆向回滚、三大算法边界情形以及违反 WAL / Force 的灾难性反例。
+          </p>
+          <div class="cover-pillars">
+            <div class="pillar" onclick="goSlide(3)">
+              <div class="pnum">01 / 正常恢复动画</div>
+              <h3>内存 → 磁盘 → 逆向回滚</h3>
+              <p>实时观测脏页刷盘、断电内存清空、提交集合 S 构建与旧值覆盖。</p>
+            </div>
+            <div class="pillar" onclick="goSlide(4)">
+              <div class="pnum">02 / 算法边界验证</div>
+              <h3>多次修改 · 幂等 · ABORT</h3>
+              <p>交互式正逆向对比、恢复中途二次崩溃演练与空事务闭环。</p>
+            </div>
+            <div class="pillar" onclick="goSlide(5)">
+              <div class="pnum">03 / 违规反例沙盒</div>
+              <h3>打破 WAL 与 Force 后果</h3>
+              <p>亲眼见证脏页抢跑破坏原子性、先提交后刷盘破坏持久性。</p>
+            </div>
+          </div>
+          <div class="cover-actions">
+            <button class="cta-btn" onclick="goSlide(1)">开始演示 <span>→</span></button>
+            <button class="cta-ghost" onclick="goSlide(3)">直达核心交互动画</button>
+            <button class="cta-ghost" onclick="toggleNotes()">查看 6 分钟讲解稿 (N)</button>
+          </div>
+        </div>
+
+        <div class="cover-visual" aria-hidden="true">
+          <div class="cv-top"><span>STORAGE HIERARCHY PREVIEW</span><span>STEAL / FORCE</span></div>
+          <div class="cv-layer">
+            <div class="cv-layer-title"><span>易失性内存 RAM · Buffer Pool</span><span>断电即清空 ⚡</span></div>
+            <div class="cv-ram-grid">
+              <div class="cv-box dirty"><span>Page A (Dirty)</span><strong>¥400</strong></div>
+              <div class="cv-box dirty"><span>Page B (Dirty)</span><strong>¥300</strong></div>
+              <div class="cv-box"><span>Page C (Clean)</span><strong>¥350</strong></div>
+            </div>
+          </div>
+          <div class="cv-arrow-row">
+            <span>↓ 1. WAL 先落旧值日志</span>
+            <span>↓ 2. Steal / Force 刷写脏页</span>
+          </div>
+          <div class="cv-layer">
+            <div class="cv-layer-title"><span>持久化磁盘 Disk · Undo Log</span><span>断电不丢失</span></div>
+            <div class="cv-log">
+              01 &lt;START T1&gt; · 02 <span class="hi-u">&lt;T1, A, 500&gt; ← 撤销</span><br>
+              03 &lt;START T2&gt; · 04 <span class="hi-k">&lt;T2, C, 300&gt; ✓ 保留</span><br>
+              05 <span class="hi-k">&lt;COMMIT T2&gt;</span> · 06 <span class="hi-u">&lt;T1, B, 200&gt; ← 撤销</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: MEMORY-DISK ARCHITECTURE ==================== -->
+    <section class="slide" data-slide="1">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-kicker">01 · PROBLEM &amp; ARCHITECTURE</span>
+          <h2 class="slide-title">为什么需要 Undo？内存与磁盘的根本矛盾</h2>
+        </div>
+        <div class="slide-sub">缓冲池（Steal 策略）允许未提交脏页提前落盘，崩溃后必须精准区分并清理半成品修改</div>
+      </div>
+
+      <div class="s2-grid">
+        <div class="card arch-card">
+          <div class="col-head">
+            <h3>点击切换数据库运行瞬间</h3>
+            <div class="mode-switch" id="archSwitch">
+              <button class="seg-btn active" data-arch="run">① 正常运行（Steal）</button>
+              <button class="seg-btn danger" data-arch="crash">② 突然断电崩溃</button>
+              <button class="seg-btn teal" data-arch="recover">③ 恢复一致性目标</button>
+            </div>
+          </div>
+
+          <div class="arch-stage">
+            <div class="layer-box ram" id="s2RamBox">
+              <div class="layer-head">
+                <strong>🧠 易失性内存（RAM · Buffer Pool &amp; Log Buffer）</strong>
+                <span class="pill" id="s2RamPill">活跃缓存中</span>
+              </div>
+              <div class="mem-cells" id="s2RamCells">
+                <div class="mem-cell dirty"><div><div class="mc-name">Page A</div><span class="mc-tag">T1 脏页</span></div><div class="mc-val">400</div></div>
+                <div class="mem-cell dirty"><div><div class="mc-name">Page B</div><span class="mc-tag">T1 脏页</span></div><div class="mc-val">300</div></div>
+                <div class="mem-cell ok"><div><div class="mc-name">Page C</div><span class="mc-tag">T2 已刷盘</span></div><div class="mc-val">350</div></div>
+              </div>
+            </div>
+
+            <div class="arch-bridge">
+              <span class="arch-arrow-tag" id="s2IoPill">⬇ 缓冲区紧张 → 触发 Steal 将未提交脏页刷入磁盘</span>
+            </div>
+
+            <div class="layer-box disk" id="s2DiskBox">
+              <div class="layer-head">
+                <strong>💾 持久化磁盘（Disk · 数据页 + Undo 日志）</strong>
+                <span class="pill teal" id="s2DiskPill">永久保存</span>
+              </div>
+              <div class="mem-cells" id="s2DiskCells">
+                <div class="mem-cell dirty"><div><div class="mc-name">Disk A</div><span class="mc-tag">T1 未提交</span></div><div class="mc-val">400</div></div>
+                <div class="mem-cell dirty"><div><div class="mc-name">Disk B</div><span class="mc-tag">T1 未提交</span></div><div class="mc-val">300</div></div>
+                <div class="mem-cell ok"><div><div class="mc-name">Disk C</div><span class="mc-tag">T2 已提交</span></div><div class="mc-val">350</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-explain" id="s2Explain">
+            <strong>核心矛盾（Steal 策略）：</strong> 为提高内存利用率，数据库允许缓冲池在事务 <b>T1</b> 提交前就把修改后的脏页（A=400, B=300）刷写到磁盘。此时磁盘上混杂了“已提交事务 T2”与“未完成事务 T1”的数据。
+          </div>
+        </div>
+
+        <div class="s2-right">
+          <div class="card log-spec-card">
+            <div class="col-head"><h3>四类 Undo 日志记录格式</h3><span class="pill navy">物理旧值日志</span></div>
+            <table class="spec-table">
+              <thead>
+                <tr><th>日志格式</th><th>类型</th><th>核心作用</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="code-chip">&lt;START Ti&gt;</span></td>
+                  <td>开始</td>
+                  <td>标记事务 Ti 启动，用于界定回滚终点</td>
+                </tr>
+                <tr>
+                  <td><span class="code-chip">&lt;Ti, X, V&gt;</span></td>
+                  <td>修改</td>
+                  <td>记录 Ti 修改数据项 X <strong>之前的旧值 V</strong></td>
+                </tr>
+                <tr>
+                  <td><span class="code-chip">&lt;COMMIT Ti&gt;</span></td>
+                  <td>提交</td>
+                  <td>证明 Ti 所有修改已落盘，恢复时跳过</td>
+                </tr>
+                <tr>
+                  <td><span class="code-chip">&lt;ABORT Ti&gt;</span></td>
+                  <td>中止</td>
+                  <td>证明 Ti 已完整回滚并落盘，避免重复撤销</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="insight-card">
+            <h3>💡 关键思考：为什么记录“旧值 V”而不是逆运算（如 A += 100）？</h3>
+            <p>
+              逆运算在<strong>恢复途中再次崩溃</strong>时会导致重复加减（非幂等）；而直接记录<strong>修改前的物理旧值 V</strong>（执行 <code>X := V</code>），无论覆盖执行 1 次还是 10 次结果完全一致，天然满足<strong>幂等性（Idempotence）</strong>！
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: RULES & FLOWCHART ==================== -->
+    <section class="slide" data-slide="2">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-kicker">02 · WRITE RULES &amp; RECOVERY ALGORITHM</span>
+          <h2 class="slide-title">纯 Undo 恢复的两条写规则与逆向扫描算法</h2>
+        </div>
+        <div class="slide-sub">先写规则保证恢复有据可依，再按逆向状态机精准还原一致状态（点击右侧节点查看详解）</div>
+      </div>
+
+      <div class="s3-grid">
+        <div class="rules-col">
+          <div class="card rule-box">
+            <h3>规则一 · 预写日志（WAL） <span class="pill amber">守住原子性</span></h3>
+            <div class="seq-flow">
+              <div class="seq-node first">① 旧值日志落盘<small>&lt;Ti, X, V&gt; → Disk Log</small></div>
+              <div class="seq-arrow">➔</div>
+              <div class="seq-node second">② 脏页刷入磁盘<small>Buffer Page X → Disk</small></div>
+            </div>
+            <p class="rule-reason">
+              <b>核心约束：</b>任何被修改的数据页刷出内存缓冲区前，对应的旧值 Undo 日志必须先持久化。<br>
+              <b>否则：</b>若脏页落盘后立即崩溃且旧值未落盘，系统将丢失撤销依据，未提交脏数据永久残留。
+            </p>
+          </div>
+
+          <div class="card rule-box">
+            <h3>规则二 · 先落盘后提交（Force） <span class="pill teal">守住持久性</span></h3>
+            <div class="seq-flow">
+              <div class="seq-node first">① 事务所有脏页落盘<small>All Dirty Pages → Disk</small></div>
+              <div class="seq-arrow">➔</div>
+              <div class="seq-node second">② 提交标记落盘<small>&lt;COMMIT Ti&gt; → Disk Log</small></div>
+            </div>
+            <p class="rule-reason">
+              <b>核心约束：</b>事务写 <code>&lt;COMMIT Ti&gt;</code> 到磁盘日志前，其修改的所有数据页必须先强制刷盘。<br>
+              <b>否则：</b>纯 Undo 日志不记新值，若看到 COMMIT 却有脏页仍在内存丢失，已提交更新将永久蒸发。
+            </p>
+          </div>
+        </div>
+
+        <div class="card flow-card">
+          <div class="col-head">
+            <h3>逆向扫描恢复状态机</h3>
+            <span class="pill">点击节点查看判定逻辑</span>
+          </div>
+          <div class="flow-svg-wrap">
+            <svg class="flow-svg" viewBox="0 0 540 370" role="img" aria-label="Undo恢复算法流程图">
+              <defs>
+                <marker id="fArr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L7,3.5 L0,7 Z" fill="#2b63d9"/>
+                </marker>
+                <marker id="fArrG" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L7,3.5 L0,7 Z" fill="#128068"/>
+                </marker>
+                <marker id="fArrR" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                  <path d="M0,0 L7,3.5 L0,7 Z" fill="#c93b4b"/>
+                </marker>
+              </defs>
+              <!-- Connectors -->
+              <path d="M270 42 V60" stroke="#2b63d9" stroke-width="1.8" marker-end="url(#fArr)"/>
+              <path d="M270 100 V118" stroke="#2b63d9" stroke-width="1.8" marker-end="url(#fArr)"/>
+              <!-- Branch Left -->
+              <path d="M205 144 H90 V172" fill="none" stroke="#128068" stroke-width="1.8" marker-end="url(#fArrG)"/>
+              <!-- Branch Mid -->
+              <path d="M270 170 V184" stroke="#2b63d9" stroke-width="1.8" marker-end="url(#fArr)"/>
+              <path d="M230 226 V246 H202" fill="none" stroke="#128068" stroke-width="1.8" marker-end="url(#fArrG)"/>
+              <path d="M310 226 V246 H338" fill="none" stroke="#c93b4b" stroke-width="1.8" marker-end="url(#fArrR)"/>
+              <!-- Branch Right -->
+              <path d="M335 144 H455 V172" fill="none" stroke="#2b63d9" stroke-width="1.8" marker-end="url(#fArr)"/>
+              <!-- Merge -->
+              <path d="M90 226 V282 H270 V294" fill="none" stroke="#6d86a4" stroke-width="1.5" marker-end="url(#fArr)"/>
+              <path d="M168 272 V282 H270" fill="none" stroke="#6d86a4" stroke-width="1.5"/>
+              <path d="M372 272 V282 H270" fill="none" stroke="#6d86a4" stroke-width="1.5"/>
+              <path d="M455 226 V282 H270" fill="none" stroke="#6d86a4" stroke-width="1.5"/>
+              <!-- Loop back -->
+              <path d="M385 312 H524 V108 H274" fill="none" stroke="#2b63d9" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#fArr)"/>
+              <!-- End -->
+              <path d="M270 328 V340" stroke="#103460" stroke-width="1.8" marker-end="url(#fArr)"/>
+
+              <!-- Node 1 -->
+              <g class="fn-node selected" data-fnode="init">
+                <rect x="165" y="10" width="210" height="32" rx="8" fill="#103460" stroke="#103460"/>
+                <text x="270" y="30" text-anchor="middle" fill="#fff" font-size="12.5" font-weight="700">崩溃重启 · 开始逆向恢复</text>
+              </g>
+              <!-- Node 2 -->
+              <g class="fn-node" data-fnode="set">
+                <rect x="115" y="62" width="310" height="38" rx="8" fill="#edf4ff" stroke="#2b63d9" stroke-width="1.6"/>
+                <text x="270" y="85" text-anchor="middle" fill="#103460" font-size="12.5" font-weight="700">初始化已结束集合 S = ∅，定位日志末尾</text>
+              </g>
+              <!-- Decision -->
+              <g class="fn-node" data-fnode="type">
+                <polygon points="270,118 338,144 270,170 202,144" fill="#fff" stroke="#2b63d9" stroke-width="1.8"/>
+                <text x="270" y="148" text-anchor="middle" fill="#103460" font-size="12" font-weight="800">日志类型？</text>
+              </g>
+              <!-- Left: COMMIT / ABORT -->
+              <g class="fn-node" data-fnode="endtag">
+                <rect x="12" y="174" width="156" height="52" rx="9" fill="#e6f7f2" stroke="#128068" stroke-width="1.6"/>
+                <text x="90" y="196" text-anchor="middle" fill="#128068" font-size="11.5" font-weight="800">COMMIT / ABORT</text>
+                <text x="90" y="214" text-anchor="middle" fill="#2c594e" font-size="11">将 Ti 加入集合 S</text>
+              </g>
+              <!-- Mid: Update check -->
+              <g class="fn-node" data-fnode="update">
+                <rect x="186" y="186" width="168" height="40" rx="8" fill="#fff" stroke="#2b63d9" stroke-width="1.5"/>
+                <text x="270" y="203" text-anchor="middle" fill="#103460" font-size="11.5" font-weight="800">&lt;Ti, X, V&gt;</text>
+                <text x="270" y="219" text-anchor="middle" fill="#516780" font-size="11">判断 Ti ∈ S ?</text>
+              </g>
+              <!-- Mid-L: Skip -->
+              <g class="fn-node" data-fnode="skip">
+                <rect x="116" y="242" width="104" height="30" rx="7" fill="#e6f7f2" stroke="#128068" stroke-width="1.4"/>
+                <text x="168" y="261" text-anchor="middle" fill="#128068" font-size="11.5" font-weight="800">是 → 跳过保留</text>
+              </g>
+              <!-- Mid-R: Undo -->
+              <g class="fn-node" data-fnode="undo">
+                <rect x="320" y="242" width="114" height="30" rx="7" fill="#ffeff1" stroke="#c93b4b" stroke-width="1.4"/>
+                <text x="377" y="261" text-anchor="middle" fill="#c93b4b" font-size="11.5" font-weight="800">否 → 覆写 X := V</text>
+              </g>
+              <!-- Right: START -->
+              <g class="fn-node" data-fnode="starttag">
+                <rect x="380" y="174" width="144" height="52" rx="9" fill="#f7faff" stroke="#7a99c2" stroke-width="1.5"/>
+                <text x="452" y="196" text-anchor="middle" fill="#103460" font-size="11.5" font-weight="800">&lt;START Ti&gt;</text>
+                <text x="452" y="214" text-anchor="middle" fill="#516780" font-size="10.5">若 Ti ∉ S 记入待补 ABORT</text>
+              </g>
+              <!-- Loop step -->
+              <g class="fn-node" data-fnode="loop">
+                <rect x="155" y="296" width="230" height="32" rx="8" fill="#edf4ff" stroke="#2b63d9" stroke-width="1.5"/>
+                <text x="270" y="316" text-anchor="middle" fill="#103460" font-size="12" font-weight="700">扫描指针前移一条，直至扫描结束</text>
+              </g>
+              <text x="466" y="306" fill="#2b63d9" font-size="10.5" font-weight="700">未扫完</text>
+              <!-- Final -->
+              <g class="fn-node" data-fnode="finish">
+                <rect x="105" y="341" width="330" height="27" rx="7" fill="#103460" stroke="#103460"/>
+                <text x="270" y="359" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">① 撤销结果先刷盘持久化  →  ② 补写 &lt;ABORT Ti&gt;</text>
+              </g>
+            </svg>
+          </div>
+          <div class="flow-detail" id="flowDetail">
+            <strong>崩溃重启：</strong> 内存缓冲池已在断电时清零，数据库启动后仅凭磁盘上的持久化 Undo 日志重建一致状态。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4: MAIN INTERACTIVE SIMULATION ==================== -->
+    <section class="slide" data-slide="3">
+      <div class="lab-shell">
+        <div class="lab-topbar">
+          <div class="phase-tabs" id="phaseTabs">
+            <button class="p-tab active" data-phase="0"><span>01</span>事务执行</button>
+            <button class="p-tab" data-phase="1"><span>02</span>系统崩溃</button>
+            <button class="p-tab" data-phase="2"><span>03</span>逆向扫描</button>
+            <button class="p-tab" data-phase="3"><span>04</span>恢复完成</button>
+          </div>
+          <div class="tx-badges">
+            <span class="tx-chip" id="labT1"><b>T1</b> A→B 转账 ¥100 <span class="st">等待</span></span>
+            <span class="tx-chip" id="labT2"><b>T2</b> C 存入 ¥50 <span class="st">等待</span></span>
+          </div>
+        </div>
+
+        <div class="lab-main" id="labMain">
+          <!-- Dynamic SVG Data-flow Wires -->
+          <svg id="labWire" aria-hidden="true"></svg>
+
+          <!-- LEFT: Log Buffer + Persistent Disk Log -->
+          <section class="card log-col" aria-label="日志存储">
+            <div class="col-head">
+              <h3>📜 Undo 日志</h3>
+              <small id="labLogMode">顺序追加 ↓</small>
+            </div>
+            <div class="log-buf-box" id="logBufBox">
+              <span class="log-buf-label">RAM 日志缓冲</span>
+              <span class="log-buf-code" id="logBufCode">空闲</span>
+            </div>
+            <div class="log-tape-wrap">
+              <div class="log-paper" id="labLogPaper"></div>
+              <div class="scan-ptr" id="labScanPtr" title="逆向扫描指针">‹</div>
+            </div>
+            <div class="log-foot">
+              <span>扫描指针 <strong id="labScanPos">—</strong></span>
+              <span id="labPersistCnt">0 条已落盘</span>
+            </div>
+          </section>
+
+          <!-- CENTER: Graphical RAM Buffer Pool + Graphical Disk Coin Stacks & 3D Cylinder -->
+          <section class="card stage-col" id="labStageCol" aria-label="内存与磁盘状态">
+            <!-- RAM Layer -->
+            <div class="ram-zone" id="labRamZone">
+              <div class="zone-head">
+                <span class="zone-head-title">🧠 内存缓冲区（RAM · Buffer Pool）</span>
+                <span class="zone-chip" id="labRamChip">易失性 · 正常运行</span>
+              </div>
+              <div class="ram-pages" id="labRamPages">
+                <div class="ram-page" id="ramA">
+                  <div class="rp-top"><span>Page A</span><span class="rp-badge" id="ramBadgeA">Clean</span></div>
+                  <div class="rp-val" id="ramValA">¥500</div>
+                </div>
+                <div class="ram-page" id="ramB">
+                  <div class="rp-top"><span>Page B</span><span class="rp-badge" id="ramBadgeB">Clean</span></div>
+                  <div class="rp-val" id="ramValB">¥200</div>
+                </div>
+                <div class="ram-page" id="ramC">
+                  <div class="rp-top"><span>Page C</span><span class="rp-badge" id="ramBadgeC">Clean</span></div>
+                  <div class="rp-val" id="ramValC">¥300</div>
+                </div>
+                <div class="ram-wipe-banner" id="ramWipeBanner">⚡ 突然断电 · 内存数据瞬间清零</div>
+              </div>
+            </div>
+
+            <div class="io-divider">
+              <span class="io-pill" id="labIoPill">WAL 规则：先落盘旧值日志，再允许脏页刷盘</span>
+            </div>
+
+            <!-- Disk Layer -->
+            <div class="disk-zone" id="labDiskZone">
+              <div class="zone-head">
+                <span class="zone-head-title">💾 持久化磁盘数据（Disk Pages）</span>
+                <span class="zone-chip" id="labDiskChip" style="color:var(--teal);border-color:#9cd6c4">非易失性 · 断电保留</span>
+              </div>
+
+              <div class="disk-accounts">
+                <div class="coin-card" data-acct="A" id="diskA">
+                  <div class="cc-top"><span class="cc-name">账户 A</span><span class="cc-badge" id="badgeA"></span></div>
+                  <div class="coin-stack" id="coinsA"></div>
+                  <div class="cc-amount"><small>¥</small><span id="valA">500</span></div>
+                  <div class="cc-delta" id="deltaA">初始 500</div>
+                </div>
+                <div class="coin-card" data-acct="B" id="diskB">
+                  <div class="cc-top"><span class="cc-name">账户 B</span><span class="cc-badge" id="badgeB"></span></div>
+                  <div class="coin-stack" id="coinsB"></div>
+                  <div class="cc-amount"><small>¥</small><span id="valB">200</span></div>
+                  <div class="cc-delta" id="deltaB">初始 200</div>
+                </div>
+                <div class="coin-card" data-acct="C" id="diskC">
+                  <div class="cc-top"><span class="cc-name">账户 C</span><span class="cc-badge" id="badgeC"></span></div>
+                  <div class="coin-stack" id="coinsC"></div>
+                  <div class="cc-amount"><small>¥</small><span id="valC">300</span></div>
+                  <div class="cc-delta" id="deltaC">初始 300</div>
+                </div>
+              </div>
+
+              <div class="disk-bottom">
+                <div class="disk-cyl-card">
+                  <svg class="disk-svg" id="labDiskSvg" viewBox="0 0 120 78" role="img" aria-label="磁盘柱体">
+                    <defs>
+                      <linearGradient id="dBody" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#5ec2e2"/><stop offset="55%" stop-color="#288fb7"/><stop offset="100%" stop-color="#145d7e"/>
+                      </linearGradient>
+                      <linearGradient id="dTop" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#c3f0fc"/><stop offset="100%" stop-color="#3fa8cb"/>
+                      </linearGradient>
+                    </defs>
+                    <ellipse cx="60" cy="66" rx="46" ry="9" fill="rgba(16,52,96,.16)"/>
+                    <path d="M14 20v36c0 8 20.6 14 46 14s46-6 46-14V20" fill="url(#dBody)" stroke="#196f91" stroke-width="1.2"/>
+                    <path d="M14 37c0 8 20.6 14 46 14s46-6 46-14" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1"/>
+                    <path d="M14 49c0 8 20.6 14 46 14s46-6 46-14" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1"/>
+                    <ellipse cx="60" cy="20" rx="46" ry="13" fill="url(#dTop)" stroke="#2388ac" stroke-width="1.2"/>
+                    <ellipse cx="60" cy="20" rx="28" ry="6.5" fill="rgba(16,52,96,.16)"/>
+                    <ellipse cx="60" cy="20" rx="6" ry="2" fill="#e6fbff"/>
+                  </svg>
+                  <div class="disk-meta">
+                    <strong><span class="led"></span>磁盘存储引擎</strong>
+                    <span id="labDiskStatus">正常运行 · 等待写入</span>
+                  </div>
+                </div>
+
+                <div class="set-s-card" id="labSetSCard">
+                  <div>
+                    <div class="sl">提交集合 S</div>
+                    <div class="sn" id="labSetSNote">恢复时识别已结束事务</div>
+                  </div>
+                  <div class="set-s-val" id="labSetSVal">—</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- RIGHT: Step Explanation + Why + Algorithm State Machine -->
+          <section class="card explain-col" aria-label="步骤原理详解">
+            <div class="col-head">
+              <h3>🔎 当前步骤解析</h3>
+              <span class="step-badge" id="labStepBadge">01 / 22</span>
+            </div>
+
+            <div class="story-card" id="labStoryCard">
+              <div class="story-top">
+                <span class="story-eyebrow" id="labEyebrow">01 · 事务执行</span>
+                <span class="pill" id="labActionTag">准备</span>
+              </div>
+              <h4 id="labHeadline">两笔交错事务，三个账户</h4>
+              <p id="labDesc"></p>
+            </div>
+
+            <div class="op-card">
+              <div class="op-code" id="labOpCode"></div>
+              <div class="op-diff">
+                <span id="labDiffLabel">状态变化</span>
+                <span><strong id="labBefore"></strong> → <strong class="after" id="labAfter"></strong></span>
+              </div>
+            </div>
+
+            <div class="why-card">
+              <h5>💡 为什么这样做？</h5>
+              <p id="labWhy"></p>
+            </div>
+
+            <div class="algo-grid">
+              <div class="algo-item" id="labRule0"><i>1</i><span>尾部逆向扫描</span></div>
+              <div class="algo-item" id="labRule1"><i>2</i><span>识别 COMMIT 加入 S</span></div>
+              <div class="algo-item" id="labRule2"><i>3</i><span>未提交覆写旧值</span></div>
+              <div class="algo-item" id="labRule3"><i>4</i><span>落盘并追加 ABORT</span></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Lab Controls -->
+        <div class="lab-controls">
+          <button class="ctl-btn" id="labPrev">‹ 上一步</button>
+          <button class="ctl-btn primary" id="labPlay">▶ 自动播放</button>
+          <button class="ctl-btn" id="labNext">下一步 ›</button>
+          <button class="ctl-btn" id="labReset">↺ 重置</button>
+          <input class="lab-range" id="labRange" type="range" min="0" max="21" value="0" aria-label="动画步骤">
+          <select class="lab-speed" id="labSpeed" aria-label="播放速度">
+            <option value="0.7">0.7×</option>
+            <option value="1" selected>1.0×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2.0×</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: EDGE CASES INTERACTIVE LAB ==================== -->
+    <section class="slide" data-slide="4">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-kicker">04 · ALGORITHM EDGE CASES</span>
+          <h2 class="slide-title">算法边界情形实验室：三大关键场景动态验证</h2>
+        </div>
+        <div class="slide-sub">切换不同边界情形，单步执行验证 Undo 算法为何严格正确</div>
+      </div>
+
+      <div class="sublab-tabs" id="edgeTabs">
+        <button class="subtab active" data-edge="0">① 同一数据多次修改（正逆向对比）</button>
+        <button class="subtab" data-edge="1">② 恢复中途再次崩溃（幂等性验证）</button>
+        <button class="subtab" data-edge="2">③ 已有 &lt;ABORT&gt; 与空事务处理</button>
+      </div>
+
+      <div class="sublab-grid">
+        <div class="card mini-stage" id="edgeStage"></div>
+        <div class="card mini-explain">
+          <div class="col-head">
+            <h3 id="edgeTitle">边界解析</h3>
+            <span class="step-badge" id="edgeStepBadge">01 / 04</span>
+          </div>
+          <div class="story-card" id="edgeStory">
+            <div class="story-top"><span class="story-eyebrow" id="edgeEyebrow">边界推演</span><span class="pill" id="edgeTag">演示</span></div>
+            <h4 id="edgeHeadline"></h4>
+            <p id="edgeDesc"></p>
+          </div>
+          <div class="why-card">
+            <h5>🎯 机制设计根源</h5>
+            <p id="edgeWhy"></p>
+          </div>
+          <div class="lab-controls" style="box-shadow:none;padding:8px 10px">
+            <button class="ctl-btn" id="edgePrev">‹ 上一步</button>
+            <button class="ctl-btn primary" id="edgePlay">▶ 播放本例</button>
+            <button class="ctl-btn" id="edgeNext">下一步 ›</button>
+            <button class="ctl-btn" id="edgeReset">↺</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: COUNTEREXAMPLES SANDBOX ==================== -->
+    <section class="slide" data-slide="5">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-kicker">05 · COUNTEREXAMPLES &amp; VIOLATIONS</span>
+          <h2 class="slide-title">异常与反例崩溃沙盒：违反两条写规则的灾难后果</h2>
+        </div>
+        <div class="slide-sub">借助内存缓冲与磁盘分层，直观复现 WAL 与 Force 被破坏的灾难后果</div>
+      </div>
+
+      <div class="sublab-tabs" id="ceTabs">
+        <button class="subtab danger active" data-ce="0">💥 反例 1：违反 WAL（脏页抢先落盘 → 破坏原子性）</button>
+        <button class="subtab danger" data-ce="1">💥 反例 2：违反 Force（先写 COMMIT 后刷盘 → 破坏持久性）</button>
+      </div>
+
+      <div class="sublab-grid">
+        <div class="card mini-stage" id="ceStage"></div>
+        <div class="card mini-explain">
+          <div class="col-head">
+            <h3 id="ceTitle">违规因果链</h3>
+            <span class="step-badge" id="ceStepBadge">01 / 05</span>
+          </div>
+          <div class="story-card crash" id="ceStory">
+            <div class="story-top"><span class="story-eyebrow" id="ceEyebrow">反例复现</span><span class="pill red" id="ceTag">违规</span></div>
+            <h4 id="ceHeadline"></h4>
+            <p id="ceDesc"></p>
+          </div>
+          <div class="why-card">
+            <h5>🛡️ 修复规则与工程启示</h5>
+            <p id="ceWhy"></p>
+          </div>
+          <div class="lab-controls" style="box-shadow:none;padding:8px 10px">
+            <button class="ctl-btn" id="cePrev">‹ 上一步</button>
+            <button class="ctl-btn primary" id="cePlay">▶ 复现灾难</button>
+            <button class="ctl-btn" id="ceNext">下一步 ›</button>
+            <button class="ctl-btn" id="ceReset">↺</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: SUMMARY & EVOLUTION ==================== -->
+    <section class="slide" data-slide="6">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-kicker">06 · SUMMARY &amp; ARCHITECTURE EVOLUTION</span>
+          <h2 class="slide-title">机制总结与工程演进：从纯 Undo 走向现代 ARIES</h2>
+        </div>
+        <div class="slide-sub">掌握五要素闭环，理解纯 Undo 的性能局限与现代数据库演进路线</div>
+      </div>
+
+      <div class="s7-wrap">
+        <div class="kw-grid">
+          <div class="kw-card"><div class="kn">1</div><h4>物理旧值日志</h4><p>仅记修改前旧值 V，物理覆写天然保证恢复幂等。</p></div>
+          <div class="kw-card"><div class="kn">2</div><h4>WAL + Force 铁律</h4><p>旧值先于脏页落盘；全部脏页先于 COMMIT 落盘。</p></div>
+          <div class="kw-card"><div class="kn">3</div><h4>尾部逆向扫描</h4><p>先见 COMMIT/ABORT 再见修改，且反序还原多次修改。</p></div>
+          <div class="kw-card"><div class="kn">4</div><h4>提交集合 S</h4><p>动态登记已结束事务，跳过保留已提交、回滚未提交。</p></div>
+          <div class="kw-card"><div class="kn">5</div><h4>落盘 + 补 ABORT</h4><p>先持久化撤销结果，再追加 ABORT 防止重复回滚。</p></div>
+        </div>
+
+        <div class="evo-section">
+          <div class="card evo-matrix">
+            <div class="col-head"><h3>恢复算法演进对比（点击行查看详情）</h3><span class="pill">Steal / Force 权衡</span></div>
+            <table class="evo-table" id="evoTable">
+              <thead>
+                <tr><th>机制</th><th>缓冲策略</th><th>日志内容</th><th>核心痛点 / 优势</th></tr>
+              </thead>
+              <tbody>
+                <tr class="active" data-evo="0">
+                  <td>纯 Undo 日志</td>
+                  <td><span class="pill amber">Steal / Force</span></td>
+                  <td>旧值 V</td>
+                  <td>提交前必须刷全部脏页，随机 I/O 吞吐受限</td>
+                </tr>
+                <tr data-evo="1">
+                  <td>纯 Redo 日志</td>
+                  <td><span class="pill">No-Steal / No-Force</span></td>
+                  <td>新值 V'</td>
+                  <td>未提交脏页不能换出内存，大事务内存压力大</td>
+                </tr>
+                <tr data-evo="2">
+                  <td>Undo/Redo + 检查点</td>
+                  <td><span class="pill teal">Steal / No-Force</span></td>
+                  <td>旧值 + 新值</td>
+                  <td>解除刷盘限制，检查点截断历史日志加速恢复</td>
+                </tr>
+                <tr data-evo="3">
+                  <td>ARIES（工业标准）</td>
+                  <td><span class="pill teal">Steal / No-Force</span></td>
+                  <td>生理日志 + CLR</td>
+                  <td>Analysis → Redo 重复历史 → Undo，兼顾高并发</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="evo-detail" id="evoDetail">
+            <span class="pill" style="width:fit-content;background:rgba(147,215,255,.16);color:#93d7ff">选定机制深度解读</span>
+            <h3 id="evoTitle">纯 Undo 日志（Steal / Force）</h3>
+            <p id="evoDesc">本次演示的核心机制：允许未提交脏页提前写盘（Steal），但要求提交前必须把该事务所有脏页刷盘（Force）。</p>
+            <ul class="evo-bullets" id="evoBullets">
+              <li><strong>优点：</strong>日志紧凑、实现清晰，恢复只需单趟逆向扫描。</li>
+              <li><strong>局限 1（Force I/O）：</strong>每次 COMMIT 触发大量随机磁盘写，成为高并发瓶颈。</li>
+              <li><strong>局限 2（无检查点）：</strong>日志无限增长，重启需从尾扫到头，恢复耗时线性上升。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: ENDING & Q&A ==================== -->
+    <section class="slide" data-slide="7">
+      <div class="s8-wrap">
+        <div class="ucas-tag"><span class="ucas-dot"></span>中国科学院大学 · 《高级数据库系统》</div>
+        <div class="thanks-hero">
+          <h2>感谢聆听 · 欢迎提问</h2>
+          <p>Undo 日志以简洁优雅的“旧值 + WAL/Force + 逆向扫描”奠定了数据库崩溃恢复的理论基石。<br>现场可随时切回任意动画页，针对边界与反例进行交互验证。</p>
+        </div>
+
+        <div class="qa-toggle-bar">
+          <button class="cta-btn" onclick="goSlide(3)">↺ 返回正常恢复动画</button>
+          <button class="cta-ghost" id="qaToggleBtn">🎓 展开答辩高频 Q&amp;A（快捷键 Q）</button>
+        </div>
+
+        <div class="qa-grid" id="qaGrid">
+          <div class="qa-card">
+            <div class="qa-q">Q1: 为什么纯 Undo 必须采用 Force，而不能 No-Force？<span>＋</span></div>
+            <div class="qa-a">因为纯 Undo 日志<strong>只保存修改前的旧值 V，不保存新值</strong>。如果允许 No-Force（先写 COMMIT，脏页留内存稍后刷盘），一旦断电内存清空，磁盘上仍是旧值，恢复程序既看不到新值又跳过了已提交事务，必然破坏<strong>持久性</strong>（见第 6 页反例 2）。</div>
+          </div>
+          <div class="qa-card">
+            <div class="qa-q">Q2: 为什么恢复时必须先落盘撤销结果，再追加 &lt;ABORT Ti&gt;？<span>＋</span></div>
+            <div class="qa-a">如果先写 <code>&lt;ABORT Ti&gt;</code> 落盘，而在撤销结果刷盘前再次断电，下次重启扫描到 <code>&lt;ABORT Ti&gt;</code> 会误以为 Ti 已经彻底回滚而直接跳过，导致未提交脏数据永久留在磁盘上！反之，先刷盘再写 ABORT，即便中途崩溃也因幂等性可安全重做撤销。</div>
+          </div>
+          <div class="qa-card">
+            <div class="qa-q">Q3: 若两个未提交事务并发修改同一数据项 A，纯 Undo 会出什么问题？<span>＋</span></div>
+            <div class="qa-a">若 T1 改 A(500→400)，T2 未等 T1 提交又改 A(400→300) 并提交，之后 T1 崩溃回滚把 A 覆写回 500，会直接覆盖已提交的 T2 修改（脏写问题）！因此实际数据库必须配合<strong>严格两阶段锁（Strict 2PL）</strong>，禁止未提交写写冲突。</div>
+          </div>
+          <div class="qa-card">
+            <div class="qa-q">Q4: 如何解决日志无限增长？静止与非静止检查点有何区别？<span>＋</span></div>
+            <div class="qa-a">引入 <strong>Checkpoint（检查点）</strong>截断扫描范围。<b>静止检查点</b>需暂停新事务、等活跃事务全部结束后写检查点，影响吞吐；<b>非静止检查点</b>写入 <code>&lt;START CKPT(T1,...)&gt;</code> 时允许新事务并发，待活跃事务结束后写 <code>&lt;END CKPT&gt;</code>，恢复时最远只需扫到相关活跃事务的起点即可。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM DECK BAR -->
+  <footer class="deck-footer">
+    <div class="footer-left">
+      <strong id="slideCounter" style="font-family:var(--mono);color:var(--navy)">01 / 08</strong>
+      <span id="slideName">封面</span>
+    </div>
+    <div class="footer-progress" aria-hidden="true"><span id="deckProgressFill" style="width:12.5%"></span></div>
+    <div class="footer-controls">
+      <span class="kbd-guide">←/→ 逐步推进或翻页 · PageUp/Down 切页 · N 讲稿 · F 全屏</span>
+      <button class="nav-btn" id="prevSlideBtn">‹ 上一页</button>
+      <button class="nav-btn primary" id="nextSlideBtn">下一页 ›</button>
+    </div>
+  </footer>
+</div>
+
+<!-- SPEAKER NOTES DRAWER -->
+<aside class="notes-drawer" id="notesDrawer" aria-label="演讲者讲稿与时间提示">
+  <div class="notes-head">
+    <strong id="notesTitle">演讲提示 · 第 1 页</strong>
+    <span id="notesTime">建议时长 0:20</span>
+    <button class="notes-close" id="notesClose" aria-label="关闭讲稿">✕</button>
+  </div>
+  <div class="notes-body" id="notesBody"></div>
+</aside>
+
+<script>
+"use strict";
+
+/* ==================== GLOBAL DECK STATE ==================== */
+const SLIDES_META = [
+  {name:'封面', dur:'0:00 – 0:20 (20s)', note:`<p><b>开场（20 秒）：</b>各位老师、同学大家好！我们小组汇报的主题是<b>基于 Undo 日志的数据库崩溃恢复机制</b>。</p><p>今天我们用这份可交互动画演示文稿，围绕<b>图形化的内存缓冲池与持久化磁盘分层</b>，依次展示：① 正常执行与逆向恢复过程；② 三大算法边界情形；③ 违反 WAL 与 Force 规则的灾难性反例；以及现代数据库的演进方向。</p>`},
+  {name:'内存与磁盘架构', dur:'0:20 – 1:05 (45s)', note:`<p><b>痛点引入（45 秒）：</b>点击上方三个按钮切换展示。</p><p>① <b>正常运行</b>：数据库采用 <b>Steal</b> 策略，允许内存 Buffer Pool 在 T1 提交前就把脏页 A=400、B=300 刷盘。</p><p>② <b>突然断电</b>：内存 RAM 瞬间清空，磁盘上混杂着未提交的 T1 和已提交的 T2。</p><p>③ <b>恢复目标</b>：借助右侧四类日志记录，特别是<b>修改前的物理旧值 V</b>，做到天然幂等，守住事务原子性。</p>`},
+  {name:'写规则与恢复流程', dur:'1:05 – 1:50 (45s)', note:`<p><b>两条铁律（45 秒）：</b>纯 Undo 恢复正确依赖两条严格落盘顺序：</p><p>① <b>WAL 预写日志</b>：旧值日志必须先于脏页落盘，守住<b>原子性</b>。</p><p>② <b>Force 强制刷盘</b>：事务全部脏页必须先于 COMMIT 落盘，守住<b>持久性</b>。</p><p>右侧是我们逆向扫描恢复的状态机：从尾部向前扫，遇到 COMMIT/ABORT 加入集合 S，遇到修改记录若不在 S 中就用旧值覆盖磁盘，扫完后先落盘撤销结果再补写 ABORT。</p>`},
+  {name:'正常恢复交互动画', dur:'1:50 – 4:05 (2m15s)', note:`<p><b>核心动画（2 分 15 秒）：</b>建议点“自动播放”或配合 <b>→ 键</b>边讲边推进！</p><p>重点指给老师看<b>中间区域的双层联动</b>：上方是易失性内存 Buffer Pool（带 Dirty 标签），下方是磁盘金币堆与 3D 磁盘，左侧是内存 Log Buffer 与磁盘日志纸带。</p><p>① <b>执行阶段</b>：观察先写旧值日志 → 再刷脏页（动态光束流向）；T2 刷盘后落 COMMIT。</p><p>② <b>崩溃瞬间（Step 12）</b>：RAM 瞬间变红清零！磁盘保留 400/300/350。</p><p>③ <b>逆向扫描</b>：扫描指针从位置 6 向上移动：撤销 B→发现 COMMIT T2 加入 S→跳过 C→撤销 A→落盘并追加 &lt;ABORT T1&gt;，最终回到 500/200/350。</p>`},
+  {name:'算法边界情形实验', dur:'4:05 – 5:15 (1m10s)', note:`<p><b>三大边界（1 分 10 秒）：</b>作业要求必须讲清算法边界情形，这里做成三个交互小实验：</p><p>① <b>多次修改</b>：点击播放对比，正向扫描会错误停留在 400，只有逆向扫描才保证最早旧值 500 最后生效。</p><p>② <b>恢复中途二次崩溃</b>：演示在写 ABORT 前突然二次断电，重启再次覆写旧值，因为物理赋值幂等，依然收敛到正确结果。</p><p>③ <b>已有 ABORT 与空事务</b>：展示历史 ABORT 事务直接入 S 跳过，空事务无改动但扫毕仍补写 ABORT 闭环。</p>`},
+  {name:'异常与反例沙盒', dur:'5:15 – 6:15 (1m00s)', note:`<p><b>两大反例（1 分钟）：</b>这里充分利用内存缓冲区把反例演透：</p><p>① <b>违反 WAL</b>：旧值日志还在 RAM Log Buffer 未落盘，脏页 A=400 抢先落盘。断电后日志丢失，A 永久停在 400，转账蒸发 100 元——<b>原子性破坏</b>。</p><p>② <b>违反 Force</b>：C=350 仍在 RAM 未刷盘就先落盘 COMMIT T2。断电后内存清零，重启见 COMMIT 跳过且无新值可重做，已提交存款丢失——<b>持久性破坏</b>。</p>`},
+  {name:'机制总结与演进', dur:'6:15 – 6:45 (30s)', note:`<p><b>总结升华（30 秒）：</b>上方 5 个关键词串联整个闭环。下方点击表格指出纯 Undo 的两大工程痛点：Force 带来的随机 I/O 代价高、无检查点导致日志无限增长，因此现代数据库演进到 <b>Undo/Redo + Checkpoint</b> 乃至工业级标准 <b>ARIES</b>。</p>`},
+  {name:'致谢与答辩 Q&A', dur:'6:45 – 7:00 (15s+QA)', note:`<p><b>收尾与答辩：</b>总时长完美控制在 6 分半左右！老师提问时，可按 <b>Q 键</b> 展开 4 个高频硬核 Q&A 提示卡片辅助回答，或直接点上方导航切回动画页现场演示。</p>`}
+];
+
+const slides = [...document.querySelectorAll('.slide')];
+const navPills = [...document.querySelectorAll('.nav-pill')];
+let currentSlide = 0;
+
+function goSlide(idx){
+  const n = Math.max(0, Math.min(slides.length - 1, idx));
+  if(n === currentSlide){ renderCurrentSlideVisuals(); return; }
+  // Pause any running sub-animations when leaving a slide
+  stopLabAuto(); stopEdgeAuto(); stopCeAuto();
+  slides[currentSlide].classList.remove('active');
+  navPills[currentSlide].classList.remove('active');
+  currentSlide = n;
+  slides[currentSlide].classList.add('active');
+  navPills[currentSlide].classList.add('active');
+  updateDeckChrome();
+  renderCurrentSlideVisuals();
+}
+
+function updateDeckChrome(){
+  document.getElementById('slideCounter').textContent = `${String(currentSlide+1).padStart(2,'0')} / ${String(slides.length).padStart(2,'0')}`;
+  document.getElementById('slideName').textContent = SLIDES_META[currentSlide].name;
+  document.getElementById('deckProgressFill').style.width = `${((currentSlide+1)/slides.length)*100}%`;
+  document.getElementById('prevSlideBtn').disabled = currentSlide === 0;
+  document.getElementById('nextSlideBtn').disabled = currentSlide === slides.length - 1;
+  // Update notes drawer
+  document.getElementById('notesTitle').textContent = `演讲提示 · 第 ${currentSlide+1} 页（${SLIDES_META[currentSlide].name}）`;
+  document.getElementById('notesTime').textContent = SLIDES_META[currentSlide].dur;
+  document.getElementById('notesBody').innerHTML = SLIDES_META[currentSlide].note;
+}
+
+function renderCurrentSlideVisuals(){
+  if(currentSlide === 3){
+    requestAnimationFrame(()=>{ renderLab(false); });
+  } else if(currentSlide === 4){
+    renderEdge();
+  } else if(currentSlide === 5){
+    renderCe();
+  }
+}
+
+navPills.forEach(p => p.addEventListener('click', ()=> goSlide(Number(p.dataset.slide))));
+document.getElementById('prevSlideBtn').addEventListener('click', ()=> goSlide(currentSlide - 1));
+document.getElementById('nextSlideBtn').addEventListener('click', ()=> goSlide(currentSlide + 1));
+
+/* ==================== TIMER & NOTES & FULLSCREEN ==================== */
+let timerRunning = false, timerSec = 0, timerIv = null;
+const timerBtn = document.getElementById('timerBtn');
+const timerText = document.getElementById('timerText');
+function fmtTime(s){ return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+timerBtn.addEventListener('click', ()=>{
+  timerRunning = !timerRunning;
+  timerBtn.classList.toggle('running', timerRunning);
+  if(timerRunning){
+    timerIv = setInterval(()=>{
+      timerSec++;
+      timerText.textContent = fmtTime(timerSec);
+      timerBtn.classList.toggle('warn', timerSec >= 390); // 6m30s warning
+    }, 1000);
+  } else {
+    clearInterval(timerIv);
+  }
+});
+timerBtn.addEventListener('contextmenu', e=>{
+  e.preventDefault();
+  clearInterval(timerIv); timerRunning = false; timerSec = 0;
+  timerText.textContent = '00:00'; timerBtn.classList.remove('running','warn');
+});
+
+const notesDrawer = document.getElementById('notesDrawer');
+const notesBtn = document.getElementById('notesBtn');
+function toggleNotes(){
+  const on = !notesDrawer.classList.contains('open');
+  notesDrawer.classList.toggle('open', on);
+  notesBtn.classList.toggle('active', on);
+}
+notesBtn.addEventListener('click', toggleNotes);
+document.getElementById('notesClose').addEventListener('click', toggleNotes);
+
+const fsBtn = document.getElementById('fsBtn');
+function toggleFs(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.().catch(()=>{});
+}
+fsBtn.addEventListener('click', toggleFs);
+document.addEventListener('fullscreenchange', ()=>{
+  const isFs = !!document.fullscreenElement;
+  fsBtn.textContent = isFs ? '⛶ 退出全屏' : '⛶ 全屏';
+  fsBtn.classList.toggle('active', isFs);
+  if(currentSlide === 3) setTimeout(()=>drawLabWire(LAB_STEPS[labIdx], false), 120);
+});
+
+/* ==================== SLIDE 2: ARCH INTERACTION ==================== */
+const archSwitch = document.getElementById('archSwitch');
+const ARCH_DATA = {
+  run:{
+    ramWiped:false, ramPill:'活跃缓存中 · 含未提交脏页',
+    ramHtml:`
+      <div class="mem-cell dirty"><div><div class="mc-name">Page A</div><span class="mc-tag">T1 脏页</span></div><div class="mc-val">400</div></div>
+      <div class="mem-cell dirty"><div><div class="mc-name">Page B</div><span class="mc-tag">T1 脏页</span></div><div class="mc-val">300</div></div>
+      <div class="mem-cell ok"><div><div class="mc-name">Page C</div><span class="mc-tag">T2 已刷盘</span></div><div class="mc-val">350</div></div>`,
+    io:'缓冲区空间紧张 → 触发 Steal 将未提交脏页刷入磁盘',
+    diskPill:'混杂已提交与未提交数据',
+    diskHtml:`
+      <div class="mem-cell dirty"><div><div class="mc-name">Disk A</div><span class="mc-tag">T1 未提交</span></div><div class="mc-val">400</div></div>
+      <div class="mem-cell dirty"><div><div class="mc-name">Disk B</div><span class="mc-tag">T1 未提交</span></div><div class="mc-val">300</div></div>
+      <div class="mem-cell ok"><div><div class="mc-name">Disk C</div><span class="mc-tag">T2 已提交</span></div><div class="mc-val">350</div></div>`,
+    expClass:'',
+    exp:'<strong>核心矛盾（Steal 策略）：</strong> 为提高内存利用率，数据库允许缓冲池在事务 <b>T1</b> 提交前就把修改后的脏页（A=400, B=300）刷写到磁盘。此时磁盘上混杂了“已提交事务 T2”与“未完成事务 T1”的数据。'
+  },
+  crash:{
+    ramWiped:true, ramPill:'⚡ 断电清空 · 状态全丢',
+    ramHtml:`
+      <div class="mem-cell lost"><div><div class="mc-name">Page A</div><span class="mc-tag">丢失</span></div><div class="mc-val">—</div></div>
+      <div class="mem-cell lost"><div><div class="mc-name">Page B</div><span class="mc-tag">丢失</span></div><div class="mc-val">—</div></div>
+      <div class="mem-cell lost"><div><div class="mc-name">Page C</div><span class="mc-tag">丢失</span></div><div class="mc-val">—</div></div>`,
+    io:'⚡ 断电隔离：内存上下文彻底蒸发，仅磁盘数据与日志幸存',
+    diskPill:'残留半成品脏数据！',
+    diskHtml:`
+      <div class="mem-cell dirty"><div><div class="mc-name">Disk A</div><span class="mc-tag">残留脏值</span></div><div class="mc-val">400</div></div>
+      <div class="mem-cell dirty"><div><div class="mc-name">Disk B</div><span class="mc-tag">残留脏值</span></div><div class="mc-val">300</div></div>
+      <div class="mem-cell ok"><div><div class="mc-name">Disk C</div><span class="mc-tag">T2 已提交</span></div><div class="mc-val">350</div></div>`,
+    expClass:'crash',
+    exp:'<strong>系统突然断电：</strong> 内存（RAM）中的缓冲池、活跃事务表全部清零。磁盘上 <b>T1 未提交的修改（400/300）已经落盘</b>，若不清理将直接破坏事务原子性！'
+  },
+  recover:{
+    ramWiped:false, ramPill:'重启重建空缓冲池',
+    ramHtml:`
+      <div class="mem-cell"><div><div class="mc-name">Page A</div><span class="mc-tag">待加载</span></div><div class="mc-val">500</div></div>
+      <div class="mem-cell"><div><div class="mc-name">Page B</div><span class="mc-tag">待加载</span></div><div class="mc-val">200</div></div>
+      <div class="mem-cell"><div><div class="mc-name">Page C</div><span class="mc-tag">待加载</span></div><div class="mc-val">350</div></div>`,
+    io:'✓ 恢复程序逆向扫描磁盘 Undo 日志 → 精准撤销 T1、保留 T2',
+    diskPill:'恢复至严格一致状态',
+    diskHtml:`
+      <div class="mem-cell ok"><div><div class="mc-name">Disk A</div><span class="mc-tag">已撤销回旧值</span></div><div class="mc-val">500</div></div>
+      <div class="mem-cell ok"><div><div class="mc-name">Disk B</div><span class="mc-tag">已撤销回旧值</span></div><div class="mc-val">200</div></div>
+      <div class="mem-cell ok"><div><div class="mc-name">Disk C</div><span class="mc-tag">已提交保留</span></div><div class="mc-val">350</div></div>`,
+    expClass:'recover',
+    exp:'<strong>恢复目标（ACID 原子性与持久性）：</strong> 重启后通过读取持久化 Undo 日志，将未提交事务 <b>T1 完整撤销</b>（A→500, B→200），同时<b>完整保留已提交事务 T2</b>（C=350）。'
+  }
+};
+archSwitch.querySelectorAll('.seg-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    archSwitch.querySelectorAll('.seg-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const d = ARCH_DATA[btn.dataset.arch];
+    document.getElementById('s2RamBox').classList.toggle('wiped', d.ramWiped);
+    document.getElementById('s2RamPill').textContent = d.ramPill;
+    document.getElementById('s2RamCells').innerHTML = d.ramHtml;
+    document.getElementById('s2IoPill').textContent = d.io;
+    document.getElementById('s2DiskPill').textContent = d.diskPill;
+    document.getElementById('s2DiskCells').innerHTML = d.diskHtml;
+    const exp = document.getElementById('s2Explain');
+    exp.className = 'arch-explain ' + d.expClass;
+    exp.innerHTML = d.exp;
+  });
+});
+
+/* ==================== SLIDE 3: FLOWCHART INTERACTION ==================== */
+const FLOW_NOTES = {
+  init:'<strong>崩溃重启：</strong> 内存缓冲池已在断电时清零，数据库启动后仅凭磁盘上的持久化 Undo 日志重建一致状态。',
+  set:'<strong>初始化集合 S = ∅：</strong> 集合 S 用于登记在逆向扫描中遇到的“已结束事务”（包含 COMMIT 和已有 ABORT）。指针从最后一条持久化日志开始。',
+  type:'<strong>日志分流：</strong> 根据当前扫描到的日志类型，分为三支：结束标记（COMMIT/ABORT）、数据修改记录（&lt;Ti, X, V&gt;）和起点标记（START）。',
+  endtag:'<strong>遇到 COMMIT / ABORT：</strong> 将事务 Ti 加入集合 S。后续继续向前扫描时，只要遇到 Ti 的修改记录，就知道它已提交或已回滚完成，直接跳过。',
+  update:'<strong>遇到修改记录 &lt;Ti, X, V&gt;：</strong> 查询 Ti 是否已经在已结束集合 S 中，以此决定是“跳过保留”还是“覆写旧值撤销”。',
+  skip:'<strong>跳过保留（Ti ∈ S）：</strong> 因为纯 Undo 遵循 Force 规则，已提交事务的数据早已落盘，恢复时无需重做，保持磁盘现有新值即可。',
+  undo:'<strong>覆写旧值（Ti ∉ S）：</strong> 事务 Ti 崩溃时未提交，立即执行物理赋值 X := V，将磁盘上的数据项 X 恢复为修改前的旧值。',
+  starttag:'<strong>遇到 &lt;START Ti&gt;：</strong> 标记事务起点，不修改任何磁盘数据。若 Ti ∉ S，则登记 Ti 为“本次恢复已撤销的事务”，待会儿统一补写 ABORT。',
+  loop:'<strong>逆向推进：</strong> 扫描指针逐条前移，直到日志开头（或到达安全检查点边界）。逆向顺序确保先见结束标记、且多次修改按反序还原。',
+  finish:'<strong>严格收尾顺序：</strong> ① 先把所有撤销结果刷入磁盘持久化；② 再向日志追加 &lt;ABORT Ti&gt; 并落盘！顺序绝不可颠倒。'
+};
+document.querySelectorAll('.fn-node').forEach(node=>{
+  node.addEventListener('click', ()=>{
+    document.querySelectorAll('.fn-node').forEach(n=>n.classList.remove('selected'));
+    node.classList.add('selected');
+    document.getElementById('flowDetail').innerHTML = FLOW_NOTES[node.dataset.fnode];
+  });
+});
+
+/* ==================== SLIDE 4: CORE INTERACTIVE SIMULATION ==================== */
+const LAB_LOGS = [
+  '<START T1>',
+  '<T1, A, 500>',
+  '<START T2>',
+  '<T2, C, 300>',
+  '<COMMIT T2>',
+  '<T1, B, 200>',
+  '<ABORT T1>'
+];
+
+// Each step models BOTH RAM Buffer Pool (ram, dirty, logBuf) AND Persistent Disk (disk, logCnt)
+const LAB_STEPS = [
+  {
+    phase:0, logCnt:0, logBuf:'空闲', logBufAct:false, hi:0, scan:0,
+    ram:{A:500,B:200,C:300}, dirty:[], flushed:[], disk:{A:500,B:200,C:300},
+    t1:['等待',''], t2:['等待',''], s:null, rule:-1,
+    tag:'准备', tone:'', headline:'初始状态：内存与磁盘一致',
+    desc:'银行场景：T1 准备从 A 向 B 转账 100 元，T2 准备向 C 存入 50 元。此时内存缓冲池与磁盘余额均为 A=500, B=200, C=300。',
+    op:'初始余额：A = 500, B = 200, C = 300', diffLabel:'内存 / 磁盘', before:'Clean', after:'完全一致',
+    why:'事务必须满足原子性（All or Nothing）：转账不能只扣款不入账，也不能未提交却留脏数据在磁盘上。',
+    io:'等待事务启动 · 内存缓冲池全部 Clean'
+  },
+  {
+    phase:0, logCnt:1, logBuf:'<START T1> → 落盘', logBufAct:true, hi:1, fresh:1, scan:0,
+    ram:{A:500,B:200,C:300}, dirty:[], flushed:[], disk:{A:500,B:200,C:300},
+    t1:['执行中','run'], t2:['等待',''], s:null, rule:-1,
+    tag:'写入日志', tone:'', headline:'启动事务 T1',
+    desc:'T1 开始执行，将 <START T1> 经日志缓冲追加到持久化 Undo 日志第 1 行，标记转账事务起点。',
+    op:'<START T1>', diffLabel:'持久化日志', before:'0 条', after:'1 条',
+    why:'START 记录界定了事务起点，崩溃恢复逆向扫描到此处时，即可确认 T1 的修改已全部回溯完毕。',
+    io:'T1 启动 · 写起点日志', wire:{from:'logBuf', to:'log1', color:'#2b63d9', label:'写日志'}
+  },
+  {
+    phase:0, logCnt:1, logBuf:'<T1, A, 500> (暂存)', logBufAct:true, hi:1, scan:0,
+    ram:{A:400,B:200,C:300}, dirty:['A'], flushed:[], disk:{A:500,B:200,C:300}, ramFocus:'A',
+    t1:['执行中','run'], t2:['等待',''], s:null, rule:-1,
+    tag:'修改内存', tone:'undo', headline:'T1 在内存缓冲区扣减 A',
+    desc:'T1 在内存 Buffer Pool 中将 Page A 从 500 改为 400（标记为 Dirty 脏页），同时生成旧值日志暂存到 RAM 日志缓冲。此时磁盘 A 仍为 500。',
+    op:'RAM Page A: 500 → 400 (Dirty)', diffLabel:'内存 vs 磁盘 A', before:'Disk 500', after:'RAM 400 (脏)',
+    why:'所有数据修改都先发生在内存缓冲池中。磁盘上的 A 尚未变化，但缓冲池稍后可能因容量限制触发刷盘。',
+    io:'内存产生脏页 Page A · 磁盘尚未改写'
+  },
+  {
+    phase:0, logCnt:2, logBuf:'<T1, A, 500> → 已落盘', logBufAct:true, hi:2, fresh:2, scan:0,
+    ram:{A:400,B:200,C:300}, dirty:['A'], flushed:[], disk:{A:500,B:200,C:300}, ramFocus:'A',
+    t1:['执行中','run'], t2:['等待',''], s:null, rule:-1,
+    tag:'WAL 铁律', tone:'', headline:'先将 A 的旧值日志持久化',
+    desc:'遵循 WAL（预写日志）规则：在允许脏页 Page A 刷出内存之前，必须先把 <T1, A, 500> 从日志缓冲刷入磁盘日志！',
+    op:'Flush Log: <T1, A, 500>', diffLabel:'磁盘日志', before:'无旧值', after:'旧值 500 已落盘',
+    why:'WAL 规则是原子性的生命线：只有旧值先落盘，哪怕下一毫秒脏页刷盘后立刻断电，恢复时也能找回 500。',
+    io:'规则 1 (WAL)：旧值日志已安全落盘 ✓', wire:{from:'logBuf', to:'log2', color:'#2b63d9', label:'WAL 落盘'}
+  },
+  {
+    phase:0, logCnt:2, logBuf:'空闲', logBufAct:false, hi:2, scan:0,
+    ram:{A:400,B:200,C:300}, dirty:[], flushed:['A'], disk:{A:400,B:200,C:300}, diskFocus:'A', diskPulse:true,
+    t1:['执行中','run'], t2:['等待',''], s:null, rule:-1,
+    tag:'Steal 刷盘', tone:'undo', headline:'脏页 A 从内存刷入磁盘',
+    desc:'旧值日志已落盘，Steal 策略允许缓冲池将未提交的 Page A=400 刷写入磁盘。现在磁盘上 A 变为 400。',
+    op:'Flush Page A (RAM 400 → Disk 400)', diffLabel:'磁盘账户 A', before:'500', after:'400',
+    why:'注意：此时 T1 尚未提交，但 A=400 已写入磁盘！这就是为什么纯 Undo 必须先记旧值日志的原因。',
+    io:'Steal 刷盘：RAM Page A → Disk A (400)', wire:{from:'ramA', to:'diskA', color:'#d97706', label:'Steal 刷盘'}
+  },
+  {
+    phase:0, logCnt:3, logBuf:'<START T2> → 落盘', logBufAct:true, hi:3, fresh:3, scan:0,
+    ram:{A:400,B:200,C:300}, dirty:[], flushed:['A'], disk:{A:400,B:200,C:300},
+    t1:['执行中','run'], t2:['执行中','run'], s:null, rule:-1,
+    tag:'并发交错', tone:'', headline:'事务 T2 启动（与 T1 交错）',
+    desc:'T1 尚未结束，并发事务 T2 开始执行（准备给 C 存入 50 元），追加 <START T2> 到日志第 3 行。',
+    op:'<START T2>', diffLabel:'活跃事务', before:'{ T1 }', after:'{ T1, T2 }',
+    why:'数据库允许多个事务交错写入同一条全局 Undo 日志，因此单个事务的日志记录在磁盘上并不连续。',
+    io:'T1 与 T2 并发交错执行', wire:{from:'logBuf', to:'log3', color:'#2b63d9', label:'写日志'}
+  },
+  {
+    phase:0, logCnt:4, logBuf:'<T2, C, 300> → 落盘', logBufAct:true, hi:4, fresh:4, scan:0,
+    ram:{A:400,B:200,C:350}, dirty:['C'], flushed:['A'], disk:{A:400,B:200,C:300}, ramFocus:'C',
+    t1:['执行中','run'], t2:['执行中','run'], s:null, rule:-1,
+    tag:'WAL 铁律', tone:'', headline:'T2 修改内存 C 并先落旧值日志',
+    desc:'T2 在内存缓冲区把 Page C 改为 350（Dirty），并严格先将旧值记录 <T2, C, 300> 持久化到磁盘日志第 4 行。',
+    op:'RAM C: 300→350 · Flush <T2, C, 300>', diffLabel:'磁盘账户 C', before:'300', after:'300（待刷盘）',
+    why:'无论事务最终是否提交，修改前都必须落盘旧值。此时 C=350 仍在内存脏页中。',
+    io:'WAL：先落 <T2, C, 300>，准备执行 Force 刷盘', wire:{from:'logBuf', to:'log4', color:'#2b63d9', label:'WAL 落盘'}
+  },
+  {
+    phase:0, logCnt:4, logBuf:'等待脏页落盘...', logBufAct:false, hi:4, scan:0,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:['A','C'], disk:{A:400,B:200,C:350}, diskFocus:'C', diskPulse:true,
+    t1:['执行中','run'], t2:['执行中','run'], s:null, rule:-1,
+    tag:'Force 刷盘', tone:'keep', headline:'T2 提交前强制刷脏页 C 落盘',
+    desc:'T2 准备提交。按照规则二（Force），必须先把内存中被 T2 修改的脏页 Page C=350 强制写入磁盘！',
+    op:'Force Flush Page C (RAM 350 → Disk 350)', diffLabel:'磁盘账户 C', before:'300', after:'350',
+    why:'纯 Undo 日志不记录新值，只有先强制把新数据落盘，才允许写 COMMIT，确保已提交修改永不丢失。',
+    io:'规则 2 (Force)：RAM Page C → Disk C (350)', wire:{from:'ramC', to:'diskC', color:'#128068', label:'Force 刷盘'}
+  },
+  {
+    phase:0, logCnt:5, logBuf:'<COMMIT T2> → 落盘', logBufAct:true, hi:5, fresh:5, scan:0,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:['A','C'], disk:{A:400,B:200,C:350},
+    t1:['执行中','run'], t2:['已提交','ok'], s:null, rule:-1,
+    tag:'事务提交', tone:'keep', headline:'T2 持久化 <COMMIT T2>',
+    desc:'确认 C=350 已可靠落盘后，追加并持久化 <COMMIT T2> 到日志第 5 行，T2 正式提交成功！',
+    op:'<COMMIT T2>', diffLabel:'T2 状态', before:'执行中', after:'已提交（持久化）',
+    why:'一旦 <COMMIT T2> 落盘，T2 的存款即获得持久性保障，即便系统立刻崩溃，恢复程序也会完整保留它。',
+    io:'T2 成功提交 · 数据与 COMMIT 均已落盘 ✓', wire:{from:'logBuf', to:'log5', color:'#128068', label:'COMMIT 落盘'}
+  },
+  {
+    phase:0, logCnt:6, logBuf:'<T1, B, 200> → 落盘', logBufAct:true, hi:6, fresh:6, scan:0,
+    ram:{A:400,B:300,C:350}, dirty:['B'], flushed:['A','C'], disk:{A:400,B:200,C:350}, ramFocus:'B',
+    t1:['执行中','run'], t2:['已提交','ok'], s:null, rule:-1,
+    tag:'WAL 铁律', tone:'', headline:'T1 修改内存 B 并落旧值日志',
+    desc:'T1 继续转账第二步：在内存中将 Page B 从 200 改为 300（Dirty），并先将旧值 <T1, B, 200> 刷入磁盘日志第 6 行。',
+    op:'RAM B: 200→300 · Flush <T1, B, 200>', diffLabel:'磁盘账户 B', before:'200', after:'200（待刷盘）',
+    why:'同一事务的每一次数据项修改，都必须单独记录旧值并遵守 WAL。',
+    io:'WAL：旧值 <T1, B, 200> 已落盘', wire:{from:'logBuf', to:'log6', color:'#2b63d9', label:'WAL 落盘'}
+  },
+  {
+    phase:0, logCnt:6, logBuf:'准备写 <COMMIT T1>...', logBufAct:false, hi:6, scan:0,
+    ram:{A:400,B:300,C:350}, dirty:[], flushed:['A','B','C'], disk:{A:400,B:300,C:350}, diskFocus:'B', diskPulse:true,
+    t1:['未提交','warn'], t2:['已提交','ok'], s:null, rule:-1,
+    tag:'写入磁盘', tone:'undo', headline:'脏页 B 刷盘，但 T1 尚未提交',
+    desc:'Page B=300 写入磁盘。此刻 A=400、B=300 都已经落盘，但关键的 <COMMIT T1> 还没来得及写入磁盘日志！',
+    op:'Flush Page B (RAM 300 → Disk 300)', diffLabel:'磁盘账户 B', before:'200', after:'300（T1 未提交）',
+    why:'数据页全部落盘 ≠ 事务已提交！事务是否生效，唯一仲裁标准是持久化日志中是否存在 COMMIT 记录。',
+    io:'危险窗口：T1 脏页已落盘，尚未写 <COMMIT T1>', wire:{from:'ramB', to:'diskB', color:'#d97706', label:'脏页刷盘'}
+  },
+  {
+    phase:1, logCnt:6, logBuf:'⚡ 内存清零', logBufAct:false, hi:0, scan:0, crash:true,
+    ram:{A:null,B:null,C:null}, dirty:[], flushed:[], disk:{A:400,B:300,C:350},
+    t1:['未提交！','bad'], t2:['已提交','ok'], s:null, rule:-1,
+    tag:'系统崩溃', tone:'crash', headline:'⚡ 突然断电！内存瞬间清零',
+    desc:'服务器意外断电！上方易失性 RAM（Buffer Pool 与 Log Buffer）数据全部蒸发；下方磁盘保留 A=400, B=300, C=350 及 6 条持久化日志。',
+    op:'POWER LOSS · 未找到 <COMMIT T1>', diffLabel:'内存 / 磁盘', before:'RAM 全丢', after:'Disk 400/300/350',
+    why:'磁盘上混杂着未提交的 T1 与已提交的 T2。系统重启后，必须依据持久化 Undo 日志精确清理未完成事务。',
+    io:'⚡ 断电崩溃：RAM 清零，仅磁盘与日志幸存'
+  },
+  {
+    phase:2, logCnt:6, logBuf:'重启 · 恢复模式', logBufAct:false, hi:6, scan:6,
+    ram:{A:400,B:300,C:350}, dirty:[], flushed:[], disk:{A:400,B:300,C:350},
+    t1:['待回滚','bad'], t2:['待判定','ok'], s:[], rule:0,
+    tag:'逆向扫描', tone:'', headline:'重启：初始化 S = ∅，定位日志末尾',
+    desc:'恢复程序启动：令提交集合 S = ∅，将逆向扫描指针定位到最后一条有效日志（位置 06），准备从后向前逐条处理。',
+    op:'S = ∅ · ScanPtr = #06', diffLabel:'提交集合 S', before:'未初始化', after:'∅',
+    why:'逆向扫描有两个决定性优势：① 在遇到修改记录前先看到 COMMIT/ABORT；② 同一数据多次修改按反序还原。',
+    io:'重启恢复：从位置 #06 开始由尾向头逆向扫描 ↑'
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:6, scan:6,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:[], disk:{A:400,B:200,C:350},
+    diskFocus:'B', undoAccts:['B'], diskPulse:true, res:{6:'撤'},
+    t1:['回滚中','bad'], t2:['待判定','ok'], s:[], rule:2,
+    tag:'执行 Undo', tone:'undo', headline:'位置 06：T1 ∉ S，撤销 B 的修改',
+    desc:'读取 #06 <T1, B, 200>。检查集合 S = ∅，T1 不在其中，立即取旧值 200 覆写磁盘账户 B（300 → 200）。',
+    op:'T1 ∉ S ⇒ Disk B := 200', diffLabel:'磁盘账户 B', before:'300', after:'200（已恢复）',
+    why:'截至当前尚未遇到 T1 的 COMMIT 或 ABORT，证明 T1 未完成，必须执行物理旧值覆写撤销。',
+    io:'Undo 撤销：日志 #06 旧值 200 覆写磁盘 B', wire:{from:'log6', to:'diskB', color:'#c93b4b', label:'Undo B := 200'}
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:5, scan:5,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:[], disk:{A:400,B:200,C:350},
+    undoAccts:['B'], res:{6:'撤',5:'入S'},
+    t1:['回滚中','bad'], t2:['已提交','ok'], s:['T2'], rule:1,
+    tag:'更新 S', tone:'keep', headline:'位置 05：发现 <COMMIT T2>，加入 S',
+    desc:'扫描指针前移到 #05，发现 <COMMIT T2>！将 T2 登记进提交集合 S = { T2 }，磁盘数据保持不变。',
+    op:'S = S ∪ { T2 } ⇒ { T2 }', diffLabel:'提交集合 S', before:'∅', after:'{ T2 }',
+    why:'COMMIT 记录保证 T2 在崩溃前已完成 Force 刷盘。将 T2 加入 S 后，前方所有 T2 的修改记录都将被跳过。',
+    io:'识别 COMMIT：将 T2 加入提交集合 S', wire:{from:'log5', to:'setS', color:'#128068', label:'T2 加入 S'}
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:4, scan:4,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:[], disk:{A:400,B:200,C:350},
+    undoAccts:['B'], keepAccts:['C'], res:{6:'撤',5:'入S',4:'保留'},
+    t1:['回滚中','bad'], t2:['保留','ok'], s:['T2'], rule:1,
+    tag:'跳过保留', tone:'keep', headline:'位置 04：T2 ∈ S，跳过保留 C = 350',
+    desc:'读取 #04 <T2, C, 300>。查询发现 T2 ∈ S，说明 T2 已提交，直接跳过该记录，磁盘 C 保持 350 不变！',
+    op:'T2 ∈ S ⇒ Skip (Keep C = 350)', diffLabel:'磁盘账户 C', before:'350', after:'350（保留）',
+    why:'绝不撤销已提交事务！这是恢复算法同时保障原子性与持久性的关键分水岭。',
+    io:'T2 ∈ S · 跳过旧值 300，保留磁盘 C = 350', wire:{from:'log4', to:'diskC', color:'#128068', label:'跳过 · 保留 C'}
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:3, scan:3,
+    ram:{A:400,B:200,C:350}, dirty:[], flushed:[], disk:{A:400,B:200,C:350},
+    undoAccts:['B'], keepAccts:['C'], res:{6:'撤',5:'入S',4:'保留',3:'跳过'},
+    t1:['回滚中','bad'], t2:['保留','ok'], s:['T2'], rule:0,
+    tag:'继续扫描', tone:'keep', headline:'位置 03：跳过 <START T2>',
+    desc:'读取 #03 <START T2>。这是已提交事务 T2 的起点标记，不涉及数据修改，继续向前扫描。',
+    op:'<START T2> (T2 ∈ S)', diffLabel:'扫描方向', before:'#03', after:'继续向前 ↑',
+    why:'START 记录仅表示事务边界，T2 已在 S 中，无需登记待补 ABORT。',
+    io:'跳过已提交事务 T2 的起点标记'
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:2, scan:2,
+    ram:{A:500,B:200,C:350}, dirty:['A','B'], flushed:[], disk:{A:500,B:200,C:350},
+    diskFocus:'A', undoAccts:['A','B'], keepAccts:['C'], diskPulse:true, res:{6:'撤',5:'入S',4:'保留',3:'跳过',2:'撤'},
+    t1:['回滚中','bad'], t2:['保留','ok'], s:['T2'], rule:2,
+    tag:'执行 Undo', tone:'undo', headline:'位置 02：T1 ∉ S，撤销 A 的修改',
+    desc:'读取 #02 <T1, A, 500>。T1 仍不在 S 中，取出旧值 500 覆写磁盘账户 A（400 → 500）。',
+    op:'T1 ∉ S ⇒ Disk A := 500', diffLabel:'磁盘账户 A', before:'400', after:'500（已恢复）',
+    why:'至此 T1 的两次修改已按严格逆序撤销完毕（先撤 B，再撤 A），账户恢复至转账前的一致快照。',
+    io:'Undo 撤销：日志 #02 旧值 500 覆写磁盘 A', wire:{from:'log2', to:'diskA', color:'#c93b4b', label:'Undo A := 500'}
+  },
+  {
+    phase:2, logCnt:6, logBuf:'恢复模式', logBufAct:false, hi:1, scan:1,
+    ram:{A:500,B:200,C:350}, dirty:['A','B'], flushed:[], disk:{A:500,B:200,C:350},
+    undoAccts:['A','B'], keepAccts:['C'], res:{6:'撤',5:'入S',4:'保留',3:'跳过',2:'撤',1:'登记'},
+    t1:['撤销完毕','warn'], t2:['保留','ok'], s:['T2'], rule:0,
+    tag:'到达起点', tone:'', headline:'位置 01：到达 <START T1>，扫描结束',
+    desc:'扫描到 #01 <START T1>。因 T1 ∉ S，登记 T1 为本次需补写 ABORT 的事务。全量逆向扫描完成！',
+    op:'<START T1> (待补写 ABORT T1)', diffLabel:'扫描状态', before:'扫描中', after:'全部扫完',
+    why:'此时撤销后的页面 A=500, B=200 还需确认刷盘持久化，之后才允许追加 ABORT 标记！',
+    io:'逆向扫描完成 · 准备将撤销结果刷盘持久化'
+  },
+  {
+    phase:3, logCnt:6, logBuf:'等待撤销结果刷盘...', logBufAct:false, hi:0, scan:0,
+    ram:{A:500,B:200,C:350}, dirty:[], flushed:['A','B'], disk:{A:500,B:200,C:350},
+    undoAccts:['A','B'], keepAccts:['C'], diskPulse:true, res:{6:'撤',5:'入S',4:'保留',3:'跳过',2:'撤',1:'登记'},
+    t1:['撤销已落盘','warn'], t2:['保留','ok'], s:['T2'], rule:3,
+    tag:'强制落盘', tone:'keep', headline:'先将撤销结果刷入磁盘持久化',
+    desc:'强制将恢复后的 A=500、B=200 数据页刷写到磁盘（fsync），确保撤销结果在物理介质上已经生效。',
+    op:'Flush Recovered Pages (A=500, B=200)', diffLabel:'持久化状态', before:'撤销中', after:'已落盘',
+    why:'若先写 ABORT 再刷盘，中途断电会导致下次重启看到 ABORT 直接跳过，错失修复残留脏页的机会！',
+    io:'关键顺序 ①：撤销数据页已全部刷入磁盘 ✓', wire:{from:'ramA', to:'diskA', color:'#128068', label:'fsync 落盘'}
+  },
+  {
+    phase:3, logCnt:7, logBuf:'<ABORT T1> → 落盘', logBufAct:true, hi:7, fresh:7, scan:0,
+    ram:{A:500,B:200,C:350}, dirty:[], flushed:['A','B','C'], disk:{A:500,B:200,C:350},
+    undoAccts:['A','B'], keepAccts:['C'], abortRow:true, res:{6:'撤',5:'入S',4:'保留',3:'跳过',2:'撤',1:'登记',7:'ABORT'},
+    t1:['已回滚','ok'], t2:['已保留','ok'], s:['T2'], rule:3,
+    tag:'追加 ABORT', tone:'keep', headline:'持久化追加 <ABORT T1>',
+    desc:'撤销结果落盘后，向日志末尾追加并持久化 <ABORT T1>，正式宣告 T1 已完整回滚并终结。',
+    op:'Append & Flush: <ABORT T1>', diffLabel:'T1 状态', before:'待终结', after:'已回滚 (ABORT)',
+    why:'写入 ABORT 后，未来若系统再次崩溃，恢复程序扫到 <ABORT T1> 就会将 T1 加入 S 跳过，避免无谓的重复撤销。',
+    io:'关键顺序 ②：追加 <ABORT T1> 持久化闭环 ✓', wire:{from:'logBuf', to:'log7', color:'#128068', label:'ABORT 落盘'}
+  },
+  {
+    phase:3, logCnt:7, logBuf:'恢复完成 · 正常服务', logBufAct:false, hi:0, scan:0, final:true,
+    ram:{A:500,B:200,C:350}, dirty:[], flushed:['A','B','C'], disk:{A:500,B:200,C:350},
+    undoAccts:['A','B'], keepAccts:['C'], abortRow:true, res:{6:'撤',5:'入S',4:'保留',3:'跳过',2:'撤',1:'登记',7:'ABORT'},
+    t1:['已撤销','ok'], t2:['已保留','ok'], s:['T2'], rule:4,
+    tag:'恢复完成', tone:'keep', headline:'✓ 恢复完成：撤销 T1 · 保留 T2',
+    desc:'最终磁盘一致状态：A = ¥500，B = ¥200（T1 未提交转账完全撤销），C = ¥350（T2 已提交存款完整保留）。',
+    op:'A = 500 · B = 200 · C = 350', diffLabel:'最终对比', before:'崩溃 400/300/350', after:'恢复 500/200/350',
+    why:'纯 Undo 机制凭借 WAL、Force 与逆向扫描，在无须 Redo 的情况下完美守住了数据库事务的原子性与持久性！',
+    io:'✓ 数据库已恢复至严格一致状态，重新对外提供服务'
+  }
+];
+
+const LAB_PHASE_START = [0, 11, 12, 19];
+const labPaper = document.getElementById('labLogPaper');
+const labLogRows = [];
+LAB_LOGS.forEach((code, i)=>{
+  const r = document.createElement('div');
+  r.className = 'l-row empty';
+  r.id = 'labLogRow' + (i+1);
+  r.innerHTML = `<span class="ln">${String(i+1).padStart(2,'0')}</span><span class="lcode">—</span><span class="lbadge"></span>`;
+  labPaper.appendChild(r);
+  labLogRows.push(r);
+});
+
+let labIdx = 0, labAuto = false, labTimer = null, labPrevDisk = {A:500,B:200,C:300}, labPrevLogCnt = 0;
+
+function renderCoins(el, amount, animate){
+  const n = Math.max(1, Math.min(5, Math.round(amount / 100)));
+  el.innerHTML = '';
+  for(let i=0;i<n;i++){
+    const c = document.createElement('span');
+    c.className = 'coin';
+    c.style.setProperty('--i', String(i));
+    if(!animate) c.style.animation = 'none';
+    else c.style.animationDelay = `${i*35}ms`;
+    el.appendChild(c);
+  }
+}
+
+function drawLabWire(st, animate){
+  const svg = document.getElementById('labWire');
+  svg.replaceChildren();
+  if(!st.wire || currentSlide !== 3) return;
+  const host = document.getElementById('labMain').getBoundingClientRect();
+  if(host.width === 0) return;
+
+  const getEl = key => {
+    if(key === 'logBuf') return document.getElementById('logBufBox');
+    if(key.startsWith('log')) return document.getElementById('labLogRow' + key.slice(3));
+    if(key.startsWith('ram')) return document.getElementById(key);
+    if(key.startsWith('disk')) return document.getElementById(key);
+    if(key === 'setS') return document.getElementById('labSetSCard');
+    return null;
+  };
+  const src = getEl(st.wire.from), dst = getEl(st.wire.to);
+  if(!src || !dst) return;
+  const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
+
+  let x1, y1, x2, y2, d, lx, ly;
+  if(st.wire.from === 'logBuf'){
+    x1 = a.right - 22 - host.left; y1 = a.bottom - host.top;
+    x2 = b.right - 22 - host.left; y2 = b.top + b.height/2 - host.top;
+    d = `M ${x1} ${y1} C ${x1+18} ${(y1+y2)/2}, ${x2+18} ${(y1+y2)/2}, ${x2} ${y2}`;
+    lx = x1 + 14; ly = (y1 + y2)/2;
+  } else if(st.wire.from.startsWith('ram')){
+    x1 = a.left + a.width/2 - host.left; y1 = a.bottom - host.top + 2;
+    x2 = b.left + b.width/2 - host.left; y2 = b.top - host.top - 4;
+    d = `M ${x1} ${y1} L ${x2} ${y2}`;
+    lx = x1; ly = y1 + (y2 - y1)*0.27;
+  } else {
+    x1 = a.right - host.left + 2; y1 = a.top + a.height/2 - host.top;
+    x2 = b.left - host.left - 4; y2 = b.top + b.height/2 - host.top;
+    const mx = (x1 + x2)/2;
+    d = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+    lx = mx; ly = (y1 + y2)/2;
+  }
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const col = st.wire.color || '#2b63d9';
+  const defs = document.createElementNS(ns,'defs');
+  const mk = document.createElementNS(ns,'marker');
+  mk.setAttribute('id','lwArr'); mk.setAttribute('markerWidth','7'); mk.setAttribute('markerHeight','7');
+  mk.setAttribute('refX','6'); mk.setAttribute('refY','3.5'); mk.setAttribute('orient','auto');
+  const tri = document.createElementNS(ns,'path');
+  tri.setAttribute('d','M0,0 L7,3.5 L0,7 Z'); tri.setAttribute('fill', col);
+  mk.appendChild(tri); defs.appendChild(mk); svg.appendChild(defs);
+
+  const path = document.createElementNS(ns,'path');
+  path.setAttribute('d', d); path.setAttribute('class','wire-path');
+  path.setAttribute('stroke', col); path.setAttribute('marker-end','url(#lwArr)');
+  svg.appendChild(path);
+
+  if(st.wire.label){
+    const lblText = st.wire.label;
+    const g = document.createElementNS(ns,'g');
+    const padX = 8, w = Math.max(54, lblText.length * 10 + padX * 2), h = 21;
+    const rect = document.createElementNS(ns,'rect');
+    rect.setAttribute('x', lx - w/2); rect.setAttribute('y', ly - h/2);
+    rect.setAttribute('width', w); rect.setAttribute('height', h); rect.setAttribute('rx', 10.5);
+    rect.setAttribute('fill', '#ffffff'); rect.setAttribute('stroke', col); rect.setAttribute('stroke-width', '1.4');
+    rect.setAttribute('style', 'filter:drop-shadow(0 3px 6px rgba(16,52,96,.16))');
+    const txt = document.createElementNS(ns,'text');
+    txt.setAttribute('x', lx); txt.setAttribute('y', ly + 4);
+    txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', col);
+    txt.setAttribute('font-size', '10.5'); txt.setAttribute('font-weight', '800');
+    txt.textContent = lblText;
+    g.appendChild(rect); g.appendChild(txt); svg.appendChild(g);
+  }
+
+  if(animate){
+    const dot = document.createElementNS(ns,'circle');
+    dot.setAttribute('r','5.5'); dot.setAttribute('fill', col);
+    dot.setAttribute('style', `filter:drop-shadow(0 0 6px ${col})`);
+    const anim = document.createElementNS(ns,'animateMotion');
+    anim.setAttribute('path', d); anim.setAttribute('dur','1.15s');
+    anim.setAttribute('repeatCount','2'); anim.setAttribute('fill','freeze');
+    dot.appendChild(anim); svg.appendChild(dot);
+  }
+}
+
+function renderLab(animate = true){
+  const st = LAB_STEPS[labIdx];
+  // Phase tabs
+  document.querySelectorAll('#phaseTabs .p-tab').forEach((t,i)=> t.classList.toggle('active', i === st.phase));
+  // TX badges
+  const setTx = (id, arr) => {
+    const el = document.getElementById(id);
+    el.className = 'tx-chip ' + arr[1];
+    el.querySelector('.st').textContent = arr[0];
+  };
+  setTx('labT1', st.t1); setTx('labT2', st.t2);
+
+  // Log Buffer
+  const lb = document.getElementById('logBufBox');
+  lb.className = 'log-buf-box' + (st.crash ? ' wiped' : (st.logBufAct ? ' active' : ''));
+  document.getElementById('logBufCode').textContent = st.logBuf;
+
+  // Log rows
+  labLogRows.forEach((row, i)=>{
+    const n = i+1;
+    const filled = n <= st.logCnt;
+    const resTxt = (st.res && st.res[n]) || '';
+    row.className = 'l-row' + (!filled ? ' empty' : '')
+      + (st.hi === n ? (' active ' + (st.tone||'')) : '')
+      + (resTxt === '撤' ? ' done-undo' : (resTxt === 'ABORT' ? ' done-abort' : (resTxt ? ' done-keep' : '')));
+    row.querySelector('.lcode').textContent = filled ? LAB_LOGS[i] : '—';
+    row.querySelector('.lbadge').textContent = resTxt || (filled && st.hi === n && st.phase === 0 ? '写盘' : '');
+    if(animate && st.fresh === n && labPrevLogCnt < st.logCnt){
+      row.classList.remove('fresh'); void row.offsetWidth; row.classList.add('fresh');
+    }
+  });
+  document.getElementById('labPersistCnt').textContent = `${st.logCnt} 条已落盘`;
+  document.getElementById('labLogMode').textContent = st.phase === 2 ? '逆向扫描 ↑' : (st.phase === 1 ? '断电冻结' : '顺序追加 ↓');
+
+  // Scan pointer (positioned inside rAF using getBoundingClientRect for pixel accuracy)
+  const ptr = document.getElementById('labScanPtr');
+  const wasPtrVisible = ptr.classList.contains('visible');
+  if(st.scan){
+    ptr.classList.add('visible');
+    document.getElementById('labScanPos').textContent = '#' + String(st.scan).padStart(2,'0');
+  } else {
+    ptr.classList.remove('visible');
+    document.getElementById('labScanPos').textContent = st.phase === 3 ? '完成' : '—';
+  }
+
+  // RAM Layer
+  const ramZone = document.getElementById('labRamZone');
+  ramZone.classList.toggle('crashed', !!st.crash);
+  document.getElementById('labRamChip').textContent = st.crash ? '⚡ 断电清零' : (st.phase >= 2 ? '重启已重建缓冲' : '易失性 · 正常运行');
+  ['A','B','C'].forEach(k=>{
+    const card = document.getElementById('ram'+k);
+    const val = st.ram[k];
+    const isDirty = st.dirty.includes(k);
+    const isFlushed = st.flushed.includes(k);
+    card.className = 'ram-page'
+      + (st.crash ? ' wiped' : '')
+      + (!st.crash && isDirty ? ' dirty' : '')
+      + (!st.crash && isFlushed ? ' flushed' : '')
+      + (!st.crash && st.ramFocus === k ? ' focus' : '');
+    document.getElementById('ramVal'+k).textContent = val === null ? '—' : ('¥' + val);
+    document.getElementById('ramBadge'+k).textContent = st.crash ? '丢失' : (isDirty ? 'Dirty 脏页' : (isFlushed ? '已刷盘' : 'Clean'));
+  });
+
+  // IO Divider & Stage State
+  const stageCol = document.getElementById('labStageCol');
+  stageCol.classList.toggle('crash', !!st.crash);
+  stageCol.classList.toggle('final', !!st.final);
+  document.getElementById('labIoPill').textContent = st.io;
+
+  // Disk Layer (Coin Stacks + Values)
+  const initMap = {A:500,B:200,C:300};
+  ['A','B','C'].forEach(k=>{
+    const card = document.getElementById('disk'+k);
+    const val = st.disk[k];
+    const changed = labPrevDisk[k] !== val;
+    const isUndo = (st.undoAccts||[]).includes(k);
+    const isKeep = (st.keepAccts||[]).includes(k);
+    card.className = 'coin-card'
+      + (st.diskFocus === k ? ' focus' : '')
+      + (isUndo ? ' undo' : (isKeep ? ' keep' : ''));
+    if(changed && animate){
+      card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
+    }
+    document.getElementById('val'+k).textContent = val;
+    const delta = val - initMap[k];
+    document.getElementById('delta'+k).textContent =
+      delta !== 0 ? `较初始 ${delta>0?'+':''}${delta}` : (isUndo ? '已恢复原值' : `初始 ${initMap[k]}`);
+    const badge = document.getElementById('badge'+k);
+    badge.className = 'cc-badge' + (isUndo ? ' undo' : (isKeep ? ' keep' : ''));
+    badge.textContent = isUndo ? '撤' : (isKeep ? '✓ 保留' : '');
+    const coinsEl = document.getElementById('coins'+k);
+    if(changed || !coinsEl.children.length){
+      renderCoins(coinsEl, val, changed && animate);
+    }
+  });
+
+  // Disk cylinder pulse & status
+  const dSvg = document.getElementById('labDiskSvg');
+  if(st.diskPulse && animate){ dSvg.classList.remove('pulse'); void dSvg.offsetWidth; dSvg.classList.add('pulse'); }
+  document.getElementById('labDiskStatus').textContent =
+    st.crash ? '⚡ 断电 · 保留当前页与日志' : (st.final ? '✓ 恢复完成 · 一致态' : (st.phase === 2 ? '逆向扫描覆写中' : '正常运行 · WAL 保护中'));
+
+  // Set S card
+  const sVal = document.getElementById('labSetSVal');
+  const sNote = document.getElementById('labSetSNote');
+  if(st.s === null){ sVal.textContent = '—'; sNote.textContent = '恢复开始时初始化'; }
+  else if(st.s.length === 0){ sVal.textContent = '∅'; sNote.textContent = '尚无已提交事务'; }
+  else { sVal.textContent = `{ ${st.s.join(', ')} }`; sNote.textContent = 'S 中事务跳过撤销'; }
+
+  // Right Explain Panel
+  document.getElementById('labStepBadge').textContent = `${String(labIdx+1).padStart(2,'0')} / ${LAB_STEPS.length}`;
+  const story = document.getElementById('labStoryCard');
+  story.className = 'story-card ' + (st.tone || '');
+  const pNames = ['01 · 事务执行','02 · 系统崩溃','03 · 逆向扫描','04 · 恢复完成'];
+  document.getElementById('labEyebrow').textContent = st.scan ? `逆向扫描 · 位置 #0${st.scan}` : pNames[st.phase];
+  const actTag = document.getElementById('labActionTag');
+  actTag.textContent = st.tag;
+  actTag.className = 'pill ' + (st.tone==='keep'?'teal':st.tone==='crash'?'red':st.tone==='undo'?'amber':'');
+  document.getElementById('labHeadline').textContent = st.headline;
+  document.getElementById('labDesc').textContent = st.desc;
+  document.getElementById('labOpCode').textContent = st.op;
+  document.getElementById('labDiffLabel').textContent = st.diffLabel;
+  document.getElementById('labBefore').textContent = st.before;
+  document.getElementById('labAfter').textContent = st.after;
+  document.getElementById('labWhy').textContent = st.why;
+
+  for(let r=0;r<4;r++){
+    const el = document.getElementById('labRule'+r);
+    el.className = 'algo-item' + (st.rule === 4 || (st.phase === 3 && r < st.rule) ? ' done' : (st.rule === r ? ' active' : ''));
+  }
+
+  // Controls
+  document.getElementById('labRange').value = labIdx;
+  document.getElementById('labPrev').disabled = labIdx === 0;
+  document.getElementById('labNext').disabled = labIdx === LAB_STEPS.length - 1;
+
+  labPrevDisk = {...st.disk};
+  labPrevLogCnt = st.logCnt;
+  requestAnimationFrame(()=>{
+    if(st.scan){
+      const wrap = document.querySelector('.log-tape-wrap');
+      const rRect = labLogRows[st.scan - 1].getBoundingClientRect();
+      const wRect = wrap.getBoundingClientRect();
+      if(wRect.height > 0){
+        const pEl = document.getElementById('labScanPtr');
+        const targetTop = ((rRect.top + rRect.height/2) - wRect.top) + 'px';
+        if(!animate || !wasPtrVisible){
+          pEl.style.transition = 'none';
+          pEl.style.top = targetTop;
+          void pEl.offsetHeight;
+          pEl.style.transition = '';
+        } else {
+          pEl.style.top = targetTop;
+        }
+      }
+    }
+    drawLabWire(st, animate);
+  });
+}
+
+function stopLabAuto(){
+  labAuto = false;
+  clearTimeout(labTimer);
+  const btn = document.getElementById('labPlay');
+  btn.classList.remove('playing');
+  btn.textContent = labIdx === LAB_STEPS.length - 1 ? '↻ 重播' : '▶ 自动播放';
+}
+function tickLabAuto(){
+  if(!labAuto) return;
+  const spd = Number(document.getElementById('labSpeed').value) || 1;
+  labTimer = setTimeout(()=>{
+    if(!labAuto) return;
+    if(labIdx < LAB_STEPS.length - 1){
+      labIdx++; renderLab(true); tickLabAuto();
+    } else {
+      stopLabAuto();
+    }
+  }, Math.round(2800 / spd));
+}
+function toggleLabAuto(){
+  if(labAuto){ stopLabAuto(); return; }
+  if(labIdx === LAB_STEPS.length - 1){ labIdx = 0; renderLab(true); }
+  labAuto = true;
+  const btn = document.getElementById('labPlay');
+  btn.classList.add('playing'); btn.textContent = '❚❚ 暂停';
+  tickLabAuto();
+}
+
+document.getElementById('labPlay').addEventListener('click', toggleLabAuto);
+document.getElementById('labPrev').addEventListener('click', ()=>{ stopLabAuto(); if(labIdx>0){ labIdx--; renderLab(true); } });
+document.getElementById('labNext').addEventListener('click', ()=>{ stopLabAuto(); if(labIdx<LAB_STEPS.length-1){ labIdx++; renderLab(true); } });
+document.getElementById('labReset').addEventListener('click', ()=>{ stopLabAuto(); labIdx = 0; renderLab(true); });
+document.getElementById('labRange').addEventListener('input', e=>{ stopLabAuto(); labIdx = Number(e.target.value); renderLab(true); });
+document.querySelectorAll('#phaseTabs .p-tab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{ stopLabAuto(); labIdx = LAB_PHASE_START[Number(btn.dataset.phase)]; renderLab(true); });
+});
+
+/* ==================== SLIDE 5: EDGE CASES LAB ==================== */
+const EDGE_SCENARIOS = [
+  {
+    name:'边界 01 · 同一数据项被多次修改（顺序敏感性）',
+    steps:[
+      {
+        tag:'初始崩溃态', tone:'', headline:'未提交事务 T1 连续两次修改 A',
+        desc:'T1 先将 A 从 500 改为 400（记 #01），又将 A 从 400 改为 350（记 #02），随后未提交崩溃。此刻磁盘 A = 350。',
+        why:'当同一数据项存在多条旧值日志时，恢复扫描的方向决定了最终写入磁盘的是哪一条旧值。',
+        render:()=>`
+          <div class="col-head"><h3>正逆向扫描结果实时对比</h3><span class="pill amber">崩溃瞬间磁盘 A = 350</span></div>
+          <div class="compare-split">
+            <div class="cmp-box good">
+              <div class="cmp-head"><span>✅ 逆向扫描（#02 → #01）</span><span>正确算法</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">待扫</span></div>
+                <div class="ml-row"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">起点</span></div>
+              </div>
+              <div class="cmp-val-card"><span>磁盘 A 当前值</span><strong>¥350</strong></div>
+            </div>
+            <div class="cmp-box bad">
+              <div class="cmp-head"><span>❌ 若错误正向（#01 → #02）</span><span>对照反例</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">起点</span></div>
+                <div class="ml-row"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">待扫</span></div>
+              </div>
+              <div class="cmp-val-card"><span>磁盘 A 当前值</span><strong>¥350</strong></div>
+            </div>
+          </div>`
+      },
+      {
+        tag:'第 1 步扫描', tone:'undo', headline:'逆向先还原最近一次修改，正向先还原最早一次',
+        desc:'逆向先扫 #02，将 A 设为 400；而错误的正向先扫 #01，把 A 设成了 500。',
+        why:'后写入的旧值（400）其实是中间态，必须先被覆写掉，才能在后续被最早的初始值（500）覆写。',
+        render:()=>`
+          <div class="col-head"><h3>第 1 步扫描对比</h3><span class="pill">覆写顺序相反</span></div>
+          <div class="compare-split">
+            <div class="cmp-box good">
+              <div class="cmp-head"><span>✅ 逆向：先扫 #02</span><span>A: 350 → 400</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">下一步</span></div>
+                <div class="ml-row undo"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">A := 400</span></div>
+              </div>
+              <div class="cmp-val-card"><span>磁盘 A</span><strong>¥400</strong></div>
+            </div>
+            <div class="cmp-box bad">
+              <div class="cmp-head"><span>❌ 正向：先扫 #01</span><span>A: 350 → 500</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row undo"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">A := 500</span></div>
+                <div class="ml-row"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">下一步</span></div>
+              </div>
+              <div class="cmp-val-card"><span>磁盘 A</span><strong>¥500</strong></div>
+            </div>
+          </div>`
+      },
+      {
+        tag:'第 2 步完成', tone:'keep', headline:'结果分晓：逆向回到 500，正向错停 400！',
+        desc:'逆向继续扫 #01，将 A 最终覆写为真正初始值 500 ✅；而正向扫到 #02 时竟把 500 覆盖成了中间脏值 400 ❌！',
+        why:'结论：逆向扫描严格按“后改先撤”的栈序执行，保证同一数据项无论被修改多少次，最终生效的永远是最早的初始旧值。',
+        render:()=>`
+          <div class="col-head"><h3>最终结果对照</h3><span class="pill teal">逆向扫描是必要条件</span></div>
+          <div class="compare-split">
+            <div class="cmp-box good">
+              <div class="cmp-head"><span>✅ 逆向完成：400 → 500</span><span>正确！</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row keep"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">最终 A := 500</span></div>
+                <div class="ml-row"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">已被覆盖</span></div>
+              </div>
+              <div class="cmp-trace">
+                <span class="step-chip">崩溃 350</span><span>→</span>
+                <span class="step-chip">#02 改 400</span><span>→</span>
+                <span class="step-chip cur-ok">#01 改 500</span>
+              </div>
+              <div class="cmp-val-card"><span>最终磁盘 A（初始 500）</span><strong>¥500 ✅</strong></div>
+            </div>
+            <div class="cmp-box bad">
+              <div class="cmp-head"><span>❌ 正向完成：500 → 400</span><span>数据错误！</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;T1, A, 500&gt;</span><span class="tag-sm">被冲掉</span></div>
+                <div class="ml-row lost"><span>02 &lt;T1, A, 400&gt;</span><span class="tag-sm">错停 400</span></div>
+              </div>
+              <div class="cmp-trace">
+                <span class="step-chip">崩溃 350</span><span>→</span>
+                <span class="step-chip">#01 改 500</span><span>→</span>
+                <span class="step-chip cur-bad">#02 错回 400</span>
+              </div>
+              <div class="cmp-val-card"><span>最终磁盘 A（应为 500）</span><strong>¥400 ❌</strong></div>
+            </div>
+          </div>`
+      }
+    ]
+  },
+  {
+    name:'边界 02 · 恢复过程中再次崩溃（幂等性验证）',
+    steps:[
+      {
+        tag:'第 1 轮恢复', tone:'undo', headline:'崩溃 #1 后正在撤销 T1（尚未写 ABORT）',
+        desc:'第 1 轮恢复已经将 B 覆写为 200，刚刚把 A 覆写为 500，正准备持久化并写 <ABORT T1>……',
+        why:'现实中恢复过程本身也耗时，可能遭遇二次断电。恢复算法必须能承受任意次连续崩溃。',
+        render:()=>`
+          <div class="col-head"><h3>第 1 轮恢复进度</h3><span class="pill amber">正在逆向撤销</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">待扫</span></div>
+            <div class="ml-row undo"><span>02 &lt;T1, A, 500&gt;</span><span class="tag-sm">已执行 A := 500</span></div>
+            <div class="ml-row undo"><span>03 &lt;T1, B, 200&gt;</span><span class="tag-sm">已执行 B := 200</span></div>
+          </div>
+          <div class="dual-mem-disk" style="margin-top:8px">
+            <div class="sb-kv"><span>磁盘账户 A</span><strong style="color:var(--teal)">¥500</strong></div>
+            <div class="sb-kv"><span>磁盘账户 B</span><strong style="color:var(--teal)">¥200</strong></div>
+          </div>
+          <div class="verdict-banner">日志末尾尚未追加 &lt;ABORT T1&gt;，恢复还未正式收尾……</div>`
+      },
+      {
+        tag:'二次断电！', tone:'crash', headline:'⚡ 恢复中途突发第 2 次崩溃！',
+        desc:'在 <ABORT T1> 写入之前服务器再次断电！重启后日志中依然只有 3 条记录，系统被迫从头再来一次逆向扫描。',
+        why:'如果日志记的是相对运算“A += 100”，二次恢复就会把 A 变成 600，酿成灾难！',
+        render:()=>`
+          <div class="col-head"><h3>⚡ 二次崩溃瞬间</h3><span class="pill red">未见 &lt;ABORT T1&gt;</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">重启重扫</span></div>
+            <div class="ml-row lost"><span>02 &lt;T1, A, 500&gt;</span><span class="tag-sm">将重复执行！</span></div>
+            <div class="ml-row lost"><span>03 &lt;T1, B, 200&gt;</span><span class="tag-sm">将重复执行！</span></div>
+          </div>
+          <div class="dual-mem-disk" style="margin-top:8px">
+            <div class="sb-kv"><span>磁盘账户 A</span><strong>¥500</strong></div>
+            <div class="sb-kv"><span>磁盘账户 B</span><strong>¥200</strong></div>
+          </div>
+          <div class="verdict-banner fail">⚡ 断电重启！第 2 轮恢复再次从位置 #03 开始，即将重复执行撤销操作！</div>`
+      },
+      {
+        tag:'幂等收敛', tone:'keep', headline:'重复物理赋值结果完全不变，安全闭环！',
+        desc:'第 2 轮恢复再次执行 B := 200（200→200）、A := 500（500→500），数值丝毫未偏！最后刷盘并成功追加 <ABORT T1>。',
+        why:'数学性质：f(f(x)) = f(x)（幂等性）。物理旧值覆盖使 Undo 恢复在任意多次连续崩溃后仍能严格收敛至一致态。',
+        render:()=>`
+          <div class="col-head"><h3>第 2 轮恢复完成</h3><span class="pill teal">幂等性验证通过 ✓</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">扫完</span></div>
+            <div class="ml-row keep"><span>02 &lt;T1, A, 500&gt;</span><span class="tag-sm">500 → 500 不变</span></div>
+            <div class="ml-row keep"><span>03 &lt;T1, B, 200&gt;</span><span class="tag-sm">200 → 200 不变</span></div>
+            <div class="ml-row active"><span>04 &lt;ABORT T1&gt;</span><span class="tag-sm">持久化闭环</span></div>
+          </div>
+          <div class="dual-mem-disk" style="margin-top:8px">
+            <div class="sb-kv"><span>最终磁盘 A</span><strong style="color:var(--teal)">¥500 ✅</strong></div>
+            <div class="sb-kv"><span>最终磁盘 B</span><strong style="color:var(--teal)">¥200 ✅</strong></div>
+          </div>
+          <div class="verdict-banner ok">✓ 幂等性成立：重复覆写旧值完全无副作用，系统彻底恢复一致！</div>`
+      }
+    ]
+  },
+  {
+    name:'边界 03 · 已有 <ABORT> 与空事务（无修改记录）',
+    steps:[
+      {
+        tag:'混合日志', tone:'', headline:'日志中含历史回滚事务 T0 与空事务 T3',
+        desc:'T0 在崩溃前就已主动回滚并写入 <ABORT T0>；T3 刚启动写入 <START T3> 就断电，未产生任何修改记录。',
+        why:'恢复算法不仅要识别 COMMIT，还必须把历史 ABORT 同样视为“已结束事务”，并对空事务做规范闭环。',
+        render:()=>`
+          <div class="col-head"><h3>含 ABORT 与空事务的磁盘日志</h3><span class="pill">S = ∅</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row"><span>01 &lt;START T0&gt;</span><span class="tag-sm">T0 起点</span></div>
+            <div class="ml-row"><span>02 &lt;T0, D, 100&gt;</span><span class="tag-sm">T0 曾修改 D</span></div>
+            <div class="ml-row"><span>03 &lt;ABORT T0&gt;</span><span class="tag-sm">崩溃前已回滚</span></div>
+            <div class="ml-row"><span>04 &lt;START T3&gt;</span><span class="tag-sm">空事务无修改</span></div>
+          </div>
+          <div class="verdict-banner">准备从位置 #04 开始逆向扫描……</div>`
+      },
+      {
+        tag:'扫描 #04 & #03', tone:'keep', headline:'登记空事务 T3；将已中止 T0 加入集合 S',
+        desc:'扫 #04 <START T3>：无修改记录，登记 T3 待补写 ABORT。扫 #03 <ABORT T0>：将 T0 加入已结束集合 S = { T0 }！',
+        why:'因为 T0 落盘 <ABORT T0> 前其撤销结果早已刷盘，此时其他后续事务可能已合法改过 D，绝不能再对 T0 重复覆写旧值！',
+        render:()=>`
+          <div class="col-head"><h3>逆向扫描中</h3><span class="pill teal">S = { T0 } · 待补 = { T3 }</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row"><span>01 &lt;START T0&gt;</span><span class="tag-sm">待扫</span></div>
+            <div class="ml-row"><span>02 &lt;T0, D, 100&gt;</span><span class="tag-sm">下一步</span></div>
+            <div class="ml-row keep"><span>03 &lt;ABORT T0&gt;</span><span class="tag-sm">T0 加入 S</span></div>
+            <div class="ml-row active"><span>04 &lt;START T3&gt;</span><span class="tag-sm">登记待补 ABORT</span></div>
+          </div>
+          <div class="verdict-banner ok">关键点：ABORT 与 COMMIT 同等对待，均加入集合 S！</div>`
+      },
+      {
+        tag:'跳过并闭环', tone:'keep', headline:'跳过 T0 修改记录，为空事务补写 <ABORT T3>',
+        desc:'扫到 #02 <T0, D, 100> 时，因 T0 ∈ S 直接跳过；全量扫毕后，为空事务 T3 追加 <ABORT T3>，保证日志语义完整闭环。',
+        why:'显式追加 <ABORT T3> 后，下次重启扫描就不会再把 T3 当作悬挂未决事务处理。',
+        render:()=>`
+          <div class="col-head"><h3>扫描结束与闭环</h3><span class="pill teal">全部事务均有明确终态</span></div>
+          <div class="mini-log-list">
+            <div class="ml-row keep"><span>01 &lt;START T0&gt;</span><span class="tag-sm">已结束跳过</span></div>
+            <div class="ml-row keep"><span>02 &lt;T0, D, 100&gt;</span><span class="tag-sm">T0 ∈ S 跳过</span></div>
+            <div class="ml-row keep"><span>03 &lt;ABORT T0&gt;</span><span class="tag-sm">历史已完成</span></div>
+            <div class="ml-row"><span>04 &lt;START T3&gt;</span><span class="tag-sm">无磁盘写</span></div>
+            <div class="ml-row active"><span>05 &lt;ABORT T3&gt;</span><span class="tag-sm">补写闭环 ✓</span></div>
+          </div>
+          <div class="verdict-banner ok">✓ 避免历史 ABORT 重复覆写 + 空事务规范补写 ABORT！</div>`
+      }
+    ]
+  }
+];
+
+let edgeScene = 0, edgeStep = 0, edgeAuto = false, edgeTimer = null;
+function renderEdge(){
+  const sc = EDGE_SCENARIOS[edgeScene];
+  const st = sc.steps[edgeStep];
+  document.getElementById('edgeTitle').textContent = sc.name;
+  document.getElementById('edgeStepBadge').textContent = `0${edgeStep+1} / 0${sc.steps.length}`;
+  document.getElementById('edgeStage').innerHTML = st.render();
+  const story = document.getElementById('edgeStory');
+  story.className = 'story-card ' + (st.tone || '');
+  document.getElementById('edgeEyebrow').textContent = `边界 0${edgeScene+1} · STEP ${edgeStep+1}`;
+  const tag = document.getElementById('edgeTag');
+  tag.textContent = st.tag;
+  tag.className = 'pill ' + (st.tone==='keep'?'teal':st.tone==='crash'?'red':st.tone==='undo'?'amber':'');
+  document.getElementById('edgeHeadline').textContent = st.headline;
+  document.getElementById('edgeDesc').textContent = st.desc;
+  document.getElementById('edgeWhy').textContent = st.why;
+  document.getElementById('edgePrev').disabled = edgeStep === 0;
+  document.getElementById('edgeNext').disabled = edgeStep === sc.steps.length - 1;
+}
+function stopEdgeAuto(){
+  edgeAuto = false; clearTimeout(edgeTimer);
+  const b = document.getElementById('edgePlay');
+  b.classList.remove('playing'); b.textContent = '▶ 播放本例';
+}
+function toggleEdgeAuto(){
+  if(edgeAuto){ stopEdgeAuto(); return; }
+  const sc = EDGE_SCENARIOS[edgeScene];
+  if(edgeStep === sc.steps.length - 1){ edgeStep = 0; renderEdge(); }
+  edgeAuto = true;
+  const b = document.getElementById('edgePlay');
+  b.classList.add('playing'); b.textContent = '❚❚ 暂停';
+  const nextTick = ()=>{
+    if(!edgeAuto) return;
+    edgeTimer = setTimeout(()=>{
+      if(!edgeAuto) return;
+      if(edgeStep < sc.steps.length - 1){ edgeStep++; renderEdge(); nextTick(); }
+      else stopEdgeAuto();
+    }, 2600);
+  };
+  nextTick();
+}
+document.querySelectorAll('#edgeTabs .subtab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    stopEdgeAuto();
+    document.querySelectorAll('#edgeTabs .subtab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    edgeScene = Number(btn.dataset.edge); edgeStep = 0; renderEdge();
+  });
+});
+document.getElementById('edgePrev').addEventListener('click', ()=>{ stopEdgeAuto(); if(edgeStep>0){ edgeStep--; renderEdge(); } });
+document.getElementById('edgeNext').addEventListener('click', ()=>{ stopEdgeAuto(); if(edgeStep<EDGE_SCENARIOS[edgeScene].steps.length-1){ edgeStep++; renderEdge(); } });
+document.getElementById('edgeReset').addEventListener('click', ()=>{ stopEdgeAuto(); edgeStep = 0; renderEdge(); });
+document.getElementById('edgePlay').addEventListener('click', toggleEdgeAuto);
+
+/* ==================== SLIDE 6: COUNTEREXAMPLES SANDBOX ==================== */
+const CE_SCENARIOS = [
+  {
+    name:'反例 01 · 违反 WAL（数据先于旧值日志落盘）',
+    steps:[
+      {
+        tag:'正常修改内存', tone:'', headline:'T1 在内存扣减 A，旧值日志暂留内存缓冲',
+        desc:'T1 启动并落盘 <START T1>。接着在内存中将 Page A 从 500 改为 400（Dirty），旧值日志 <T1, A, 500> 还在 RAM 日志缓冲里，尚未落盘。',
+        why:'此时若严格遵守 WAL，必须先将 RAM 中的旧值日志刷入磁盘日志，才能动磁盘数据页。',
+        render:()=>`
+          <div class="col-head"><h3>步骤 1：内存产生脏页与未落盘日志</h3><span class="pill">尚未违规</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM（易失性）</span><span class="pill amber">未刷盘</span></div>
+              <div class="sb-kv"><span>Buffer Page A</span><strong style="color:var(--amber)">¥400 (Dirty)</strong></div>
+              <div class="sb-kv"><span>RAM Log Buffer</span><strong style="font-size:13px;color:var(--amber)">&lt;T1, A, 500&gt;</strong></div>
+            </div>
+            <div class="sandbox-layer disk">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk（持久化）</span><span class="pill teal">一致</span></div>
+              <div class="sb-kv"><span>Disk Page A</span><strong>¥500</strong></div>
+              <div class="mini-log-list"><div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">已落盘</span></div></div>
+            </div>
+          </div>
+          <div class="verdict-banner">注意：&lt;T1, A, 500&gt; 此时还在易失性 RAM 中，磁盘日志里没有它！</div>`
+      },
+      {
+        tag:'⚠️ 违规操作！', tone:'crash', headline:'违规！脏页 A=400 抢先刷入磁盘',
+        desc:'系统违反 WAL 规则：没有把 <T1, A, 500> 刷盘，就直接把内存脏页 Page A=400 刷写到了磁盘上！',
+        why:'此刻磁盘上的数据已经被未提交事务污染，而磁盘日志却对旧值 500 一无所知！',
+        render:()=>`
+          <div class="col-head"><h3>步骤 2：违反 WAL 抢跑刷盘</h3><span class="pill red">⚠️ 违规操作</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM</span><span class="pill red">日志仍未落盘！</span></div>
+              <div class="sb-kv"><span>Buffer Page A</span><strong>¥400 (已刷出)</strong></div>
+              <div class="sb-kv" style="border-color:#e58b95;background:#fff5f6"><span>RAM Log Buffer</span><strong style="font-size:13px;color:var(--red)">&lt;T1, A, 500&gt; 滞留!</strong></div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk</span><span class="pill red">已被脏写</span></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>Disk Page A</span><strong style="color:var(--red)">¥400 ⚠️</strong></div>
+              <div class="mini-log-list"><div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">无 A 旧值!</span></div></div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">⚠️ 致命隐患：磁盘 A 已经变成 400，但旧值 500 仍滞留在易失性内存中！</div>`
+      },
+      {
+        tag:'⚡ 突然断电', tone:'crash', headline:'断电崩溃！RAM 中的旧值日志灰飞烟灭',
+        desc:'服务器突然断电！内存中的 Log Buffer 瞬间清空，<T1, A, 500> 永久丢失。磁盘上残留着 A=400 与孤零零的一条 <START T1>。',
+        why:'这就是 WAL 存在的核心意义：一旦旧值在内存中蒸发，世界上再没有任何地方记录着 A 原本是 500。',
+        render:()=>`
+          <div class="col-head"><h3>步骤 3：断电崩溃瞬间</h3><span class="pill red">⚡ POWER LOSS</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram wiped">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM</span><span class="pill red">已清零</span></div>
+              <div class="sb-kv" style="opacity:.45"><span>Buffer Page A</span><strong>—</strong></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>RAM Log Buffer</span><strong style="font-size:13px;color:var(--red);text-decoration:line-through">&lt;T1, A, 500&gt; 永久丢失</strong></div>
+              <div class="ram-wipe-mini">
+                <span style="font-size:20px">⚡</span>
+                <span>旧值日志随 RAM 断电清空</span>
+              </div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk</span><span class="pill red">残留脏值</span></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>Disk Page A</span><strong style="color:var(--red)">¥400</strong></div>
+              <div class="mini-log-list"><div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">仅存此条</span></div></div>
+              <div class="sb-timeline">
+                <div class="sb-tstep done"><b>t1 改内存</b>A=400 脏页</div>
+                <div class="sb-tstep done"><b>t2 违规刷盘</b>脏页先落盘</div>
+                <div class="sb-tstep active"><b>t3 断电！</b>旧值日志丢失</div>
+                <div class="sb-tstep"><b>t4 重启</b>原子性破坏</div>
+              </div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">⚡ 崩溃后重启准备恢复，却发现磁盘日志中根本找不到 A 的旧值！</div>`
+      },
+      {
+        tag:'❌ 原子性破坏', tone:'crash', headline:'灾难结果：未提交扣款无法撤销，凭空蒸发 ¥100！',
+        desc:'重启扫描磁盘日志：只看到 <START T1>，没有任何修改记录可撤！最终 A 永久停留在 400（B 仍是 200），事务原子性彻底崩塌！',
+        why:'修复方案：严格强制执行 WAL（Write-Ahead Logging）—— 任何脏页刷盘前，必须先确认对应旧值日志已 fsync 落盘。',
+        render:()=>`
+          <div class="col-head"><h3>步骤 4：恢复失败 · 原子性被破坏</h3><span class="pill red">❌ 数据永久损坏</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">📜 磁盘日志（扫毕）</span><span class="pill red">无旧值可撤</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;START T1&gt;</span><span class="tag-sm">未提交</span></div>
+                <div class="ml-row lost"><span>?? &lt;T1, A, 500&gt;</span><span class="tag-sm">已丢失</span></div>
+                <div class="ml-row active"><span>02 &lt;ABORT T1&gt;</span><span class="tag-sm">空回滚</span></div>
+              </div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 最终磁盘余额</span><span class="pill red">账目不平！</span></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>账户 A（应为 500）</span><strong style="color:var(--red)">¥400 ❌</strong></div>
+              <div class="sb-kv"><span>账户 B（未入账）</span><strong>¥200</strong></div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">❌ 灾难结论：违反 WAL 导致未提交脏数据永久残留磁盘，破坏事务原子性（Atomicity）！</div>`
+      }
+    ]
+  },
+  {
+    name:'反例 02 · 违反 Force（先落盘 COMMIT，脏页留内存）',
+    steps:[
+      {
+        tag:'内存修改完成', tone:'', headline:'T2 存入 ¥50，旧值日志已落盘，但新值仍在内存',
+        desc:'T2 在内存中将 Page C 从 300 改为 350（Dirty），并按 WAL 落盘了 <T2, C, 300>。此时磁盘上 C 仍然是旧值 300。',
+        why:'按照纯 Undo 的 Force 规则，下一步必须先把内存中的 C=350 刷入磁盘，才能写 COMMIT。',
+        render:()=>`
+          <div class="col-head"><h3>步骤 1：T2 脏页滞留内存</h3><span class="pill">等待 Force 刷盘</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM（易失性）</span><span class="pill amber">脏页未刷</span></div>
+              <div class="sb-kv" style="border-color:#eab354"><span>Buffer Page C</span><strong style="color:var(--amber)">¥350 (Dirty)</strong></div>
+              <div class="sb-kv"><span>待提交状态</span><strong style="font-size:13px">准备提交 T2</strong></div>
+            </div>
+            <div class="sandbox-layer disk">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk（持久化）</span><span class="pill">仍是旧值</span></div>
+              <div class="sb-kv"><span>Disk Page C</span><strong>¥300</strong></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>01 &lt;START T2&gt;</span><span class="tag-sm">已落盘</span></div>
+                <div class="ml-row"><span>02 &lt;T2, C, 300&gt;</span><span class="tag-sm">仅记旧值</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="verdict-banner">注意：磁盘上 C 还是 300，新值 350 仅存在于易失性内存 RAM 中！</div>`
+      },
+      {
+        tag:'⚠️ 违规操作！', tone:'crash', headline:'违规！脏页未刷盘，直接落盘 <COMMIT T2>',
+        desc:'为了追求响应速度，系统违反 Force 规则：没把内存中的 C=350 刷盘，就直接把 <COMMIT T2> 写入磁盘日志，并告诉用户“存款 50 元成功”！',
+        why:'由于纯 Undo 日志里完全没有记录新值 350，把数据留在内存极其危险！',
+        render:()=>`
+          <div class="col-head"><h3>步骤 2：违反 Force 抢先提交</h3><span class="pill red">⚠️ 违规操作</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM</span><span class="pill red">新值 350 滞留!</span></div>
+              <div class="sb-kv" style="border-color:#e58b95;background:#fff5f6"><span>Buffer Page C</span><strong style="color:var(--red)">¥350 (未刷盘!)</strong></div>
+              <div class="sb-kv"><span>用户端回执</span><strong style="font-size:13px;color:var(--teal)">✓ 已提示存款成功</strong></div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk</span><span class="pill red">数据与日志脱节</span></div>
+              <div class="sb-kv"><span>Disk Page C</span><strong style="color:var(--red)">仍是 ¥300!</strong></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>02 &lt;T2, C, 300&gt;</span><span class="tag-sm">无新值 350</span></div>
+                <div class="ml-row keep"><span>03 &lt;COMMIT T2&gt;</span><span class="tag-sm">已落盘!</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">⚠️ 致命隐患：系统已对外承诺提交成功，但新余额 350 还没落到磁盘上！</div>`
+      },
+      {
+        tag:'⚡ 突然断电', tone:'crash', headline:'断电崩溃！内存中的新值 C=350 瞬间蒸发',
+        desc:'在延迟刷盘发生前，系统突然断电！RAM 缓冲池清零，C=350 彻底消失。磁盘上只有旧值 C=300 和已经落盘的 <COMMIT T2>。',
+        why:'此时整个磁盘系统里，既没有 C=350 的数据页，日志里也只有旧值 300，根本找不到 350 这个数字！',
+        render:()=>`
+          <div class="col-head"><h3>步骤 3：断电崩溃瞬间</h3><span class="pill red">⚡ POWER LOSS</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer ram wiped">
+              <div class="zone-head"><span class="zone-head-title">🧠 内存 RAM</span><span class="pill red">已清零</span></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>Buffer Page C</span><strong style="color:var(--red);text-decoration:line-through">¥350 彻底丢失</strong></div>
+              <div class="ram-wipe-mini">
+                <span style="font-size:22px">⚡</span>
+                <span>易失性 RAM 断电清空</span>
+                <span style="font-size:11px;font-weight:600;opacity:.85">未刷盘的脏页 C = ¥350 永久蒸发</span>
+              </div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 磁盘 Disk</span><span class="pill red">停留在旧值</span></div>
+              <div class="sb-kv"><span>Disk Page C</span><strong style="color:var(--red)">¥300</strong></div>
+              <div class="mini-log-list">
+                <div class="ml-row"><span>02 &lt;T2, C, 300&gt;</span><span class="tag-sm">只有旧值</span></div>
+                <div class="ml-row keep"><span>03 &lt;COMMIT T2&gt;</span><span class="tag-sm">已提交</span></div>
+              </div>
+              <div class="sb-timeline">
+                <div class="sb-tstep done"><b>t1 改内存</b>C=350 脏页</div>
+                <div class="sb-tstep done"><b>t2 违规提交</b>COMMIT 先落盘</div>
+                <div class="sb-tstep active"><b>t3 断电！</b>内存 350 蒸发</div>
+                <div class="sb-tstep"><b>t4 重启</b>持久性破坏</div>
+              </div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">⚡ 内存清空后，新值 350 在系统中已无迹可寻！</div>`
+      },
+      {
+        tag:'❌ 持久性破坏', tone:'crash', headline:'灾难结果：恢复跳过 T2，已提交存款永久丢失！',
+        desc:'重启扫描日志：见到 <COMMIT T2> → 将 T2 加入 S → 跳过 T2！即使想重做，纯 Undo 日志也无新值可用。用户存的 50 元凭空消失！',
+        why:'修复方案：① 纯 Undo 必须严守 Force（先刷全量脏页再写 COMMIT）；② 工程上引入 Redo 日志记录新值，即可安全解除 Force 限制（No-Force）。',
+        render:()=>`
+          <div class="col-head"><h3>步骤 4：恢复完成 · 持久性被破坏</h3><span class="pill red">❌ 已提交更新丢失</span></div>
+          <div class="dual-mem-disk">
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">📜 恢复扫描动作</span><span class="pill">S = { T2 }</span></div>
+              <div class="mini-log-list">
+                <div class="ml-row keep"><span>03 &lt;COMMIT T2&gt;</span><span class="tag-sm">T2 加入 S</span></div>
+                <div class="ml-row keep"><span>02 &lt;T2, C, 300&gt;</span><span class="tag-sm">跳过且无新值</span></div>
+              </div>
+            </div>
+            <div class="sandbox-layer disk corrupt">
+              <div class="zone-head"><span class="zone-head-title">💾 最终磁盘余额</span><span class="pill red">用户存款丢失!</span></div>
+              <div class="sb-kv" style="border-color:#e58b95"><span>账户 C（承诺 350）</span><strong style="color:var(--red)">¥300 ❌</strong></div>
+            </div>
+          </div>
+          <div class="verdict-banner fail">❌ 灾难结论：违反 Force 导致已提交修改永久丢失，破坏事务持久性（Durability）！</div>`
+      }
+    ]
+  }
+];
+
+let ceScene = 0, ceStep = 0, ceAuto = false, ceTimer = null;
+function renderCe(){
+  const sc = CE_SCENARIOS[ceScene];
+  const st = sc.steps[ceStep];
+  document.getElementById('ceTitle').textContent = sc.name;
+  document.getElementById('ceStepBadge').textContent = `0${ceStep+1} / 0${sc.steps.length}`;
+  document.getElementById('ceStage').innerHTML = st.render();
+  const story = document.getElementById('ceStory');
+  story.className = 'story-card ' + (st.tone || '');
+  document.getElementById('ceEyebrow').textContent = `反例 0${ceScene+1} · STEP ${ceStep+1}`;
+  const tag = document.getElementById('ceTag');
+  tag.textContent = st.tag;
+  tag.className = 'pill ' + (st.tone==='crash'?'red':'');
+  document.getElementById('ceHeadline').textContent = st.headline;
+  document.getElementById('ceDesc').textContent = st.desc;
+  document.getElementById('ceWhy').textContent = st.why;
+  document.getElementById('cePrev').disabled = ceStep === 0;
+  document.getElementById('ceNext').disabled = ceStep === sc.steps.length - 1;
+}
+function stopCeAuto(){
+  ceAuto = false; clearTimeout(ceTimer);
+  const b = document.getElementById('cePlay');
+  b.classList.remove('playing'); b.textContent = '▶ 复现灾难';
+}
+function toggleCeAuto(){
+  if(ceAuto){ stopCeAuto(); return; }
+  const sc = CE_SCENARIOS[ceScene];
+  if(ceStep === sc.steps.length - 1){ ceStep = 0; renderCe(); }
+  ceAuto = true;
+  const b = document.getElementById('cePlay');
+  b.classList.add('playing'); b.textContent = '❚❚ 暂停';
+  const nextTick = ()=>{
+    if(!ceAuto) return;
+    ceTimer = setTimeout(()=>{
+      if(!ceAuto) return;
+      if(ceStep < sc.steps.length - 1){ ceStep++; renderCe(); nextTick(); }
+      else stopCeAuto();
+    }, 2600);
+  };
+  nextTick();
+}
+document.querySelectorAll('#ceTabs .subtab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    stopCeAuto();
+    document.querySelectorAll('#ceTabs .subtab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    ceScene = Number(btn.dataset.ce); ceStep = 0; renderCe();
+  });
+});
+document.getElementById('cePrev').addEventListener('click', ()=>{ stopCeAuto(); if(ceStep>0){ ceStep--; renderCe(); } });
+document.getElementById('ceNext').addEventListener('click', ()=>{ stopCeAuto(); if(ceStep<CE_SCENARIOS[ceScene].steps.length-1){ ceStep++; renderCe(); } });
+document.getElementById('ceReset').addEventListener('click', ()=>{ stopCeAuto(); ceStep = 0; renderCe(); });
+document.getElementById('cePlay').addEventListener('click', toggleCeAuto);
+
+/* ==================== SLIDE 7: EVOLUTION MATRIX ==================== */
+const EVO_DATA = [
+  {
+    title:'纯 Undo 日志（Steal / Force）',
+    desc:'本次演示的核心机制：允许未提交脏页提前写盘（Steal），但要求提交前必须把该事务所有脏页刷盘（Force）。',
+    bullets:[
+      '<strong>优点：</strong>仅记旧值，日志紧凑、恢复只需单趟逆向扫描。',
+      '<strong>局限 1（Force I/O）：</strong>每次 COMMIT 触发同步随机刷脏页，成为高并发吞吐瓶颈。',
+      '<strong>局限 2（无检查点）：</strong>日志无限增长，重启需全量扫到日志开头，恢复耗时过长。'
+    ]
+  },
+  {
+    title:'纯 Redo 日志（No-Steal / No-Force）',
+    desc:'仅记录修改后的新值 V\'，且严禁未提交脏页写入磁盘（No-Steal），提交时无需立即刷脏页（No-Force）。',
+    bullets:[
+      '<strong>优点：</strong>COMMIT 时只需落盘顺序日志即可返回，写入吞吐远高于纯 Undo。',
+      '<strong>局限（No-Steal 内存瓶颈）：</strong>大事务修改海量数据时，脏页无法换出缓冲池，极易耗尽内存。',
+      '<strong>恢复方式：</strong>从头正向扫描日志，对已 COMMIT 事务重做新值。'
+    ]
+  },
+  {
+    title:'Undo/Redo 混合日志 + 检查点（Steal / No-Force）',
+    desc:'日志同时记录旧值与新值 <Ti, X, V_old, V_new>，彻底解放缓冲池管理器的刷盘时机限制。',
+    bullets:[
+      '<strong>Steal + No-Force：</strong>脏页随时可换出，提交无需等随机刷盘，性能与内存弹性兼得。',
+      '<strong>检查点（Checkpoint）：</strong>定期写入检查点（静止或非静止），记录当前活跃事务列表，截断崩溃扫描范围。',
+      '<strong>恢复方式：</strong>正向 Redo 已提交事务 + 逆向 Undo 未提交事务。'
+    ]
+  },
+  {
+    title:'ARIES 算法（现代数据库工业级标准）',
+    desc:'PostgreSQL、MySQL InnoDB、DB2、SQL Server 等主流数据库共同采用的恢复框架。',
+    bullets:[
+      '<strong>三阶段恢复：</strong>Analysis（分析脏页与活跃事务）→ Redo（重复历史，连未提交也重做）→ Undo（逆向回滚未提交）。',
+      '<strong>CLR 补偿日志：</strong>每次 Undo 写入补偿日志记录，避免恢复中途崩溃时重复回滚已撤销步骤。',
+      '<strong>生理日志 + LSN：</strong>页内逻辑操作 + 页面 LSN 校验，支持高并发细粒度锁与精准幂等恢复。'
+    ]
+  }
+];
+document.querySelectorAll('#evoTable tbody tr').forEach(tr=>{
+  tr.addEventListener('click', ()=>{
+    document.querySelectorAll('#evoTable tbody tr').forEach(r=>r.classList.remove('active'));
+    tr.classList.add('active');
+    const d = EVO_DATA[Number(tr.dataset.evo)];
+    document.getElementById('evoTitle').textContent = d.title;
+    document.getElementById('evoDesc').textContent = d.desc;
+    document.getElementById('evoBullets').innerHTML = d.bullets.map(b=>`<li>${b}</li>`).join('');
+  });
+});
+
+/* ==================== SLIDE 8: Q&A CARDS ==================== */
+const qaGrid = document.getElementById('qaGrid');
+const qaToggleBtn = document.getElementById('qaToggleBtn');
+function toggleQaGrid(){
+  const on = !qaGrid.classList.contains('open');
+  qaGrid.classList.toggle('open', on);
+  qaToggleBtn.textContent = on ? '🎓 收起答辩 Q&A（快捷键 Q）' : '🎓 展开答辩高频 Q&A（快捷键 Q）';
+}
+qaToggleBtn.addEventListener('click', toggleQaGrid);
+document.querySelectorAll('.qa-card').forEach(card=>{
+  card.addEventListener('click', ()=>{
+    card.classList.toggle('expanded');
+    card.querySelector('.qa-q span').textContent = card.classList.contains('expanded') ? '−' : '＋';
+  });
+});
+
+/* ==================== SMART KEYBOARD NAVIGATION ==================== */
+document.addEventListener('keydown', e=>{
+  if(e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+
+  const k = e.key;
+  if(k.toLowerCase() === 'n'){ e.preventDefault(); toggleNotes(); return; }
+  if(k.toLowerCase() === 'f'){ e.preventDefault(); toggleFs(); return; }
+  if(k.toLowerCase() === 'q' && currentSlide === 7){ e.preventDefault(); toggleQaGrid(); return; }
+
+  // Direct slide switching with PageUp / PageDown
+  if(k === 'PageDown'){ e.preventDefault(); goSlide(currentSlide + 1); return; }
+  if(k === 'PageUp'){ e.preventDefault(); goSlide(currentSlide - 1); return; }
+
+  // Smart step-or-slide navigation with ArrowRight / ArrowLeft / Space
+  if(k === 'ArrowRight' || k === ' '){
+    e.preventDefault();
+    if(currentSlide === 3){
+      stopLabAuto();
+      if(labIdx < LAB_STEPS.length - 1){ labIdx++; renderLab(true); }
+      else goSlide(4);
+    } else if(currentSlide === 4){
+      stopEdgeAuto();
+      if(edgeStep < EDGE_SCENARIOS[edgeScene].steps.length - 1){ edgeStep++; renderEdge(); }
+      else if(edgeScene < EDGE_SCENARIOS.length - 1){
+        edgeScene++; edgeStep = 0;
+        document.querySelectorAll('#edgeTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===edgeScene));
+        renderEdge();
+      } else goSlide(5);
+    } else if(currentSlide === 5){
+      stopCeAuto();
+      if(ceStep < CE_SCENARIOS[ceScene].steps.length - 1){ ceStep++; renderCe(); }
+      else if(ceScene < CE_SCENARIOS.length - 1){
+        ceScene++; ceStep = 0;
+        document.querySelectorAll('#ceTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===ceScene));
+        renderCe();
+      } else goSlide(6);
+    } else {
+      goSlide(currentSlide + 1);
+    }
+  } else if(k === 'ArrowLeft'){
+    e.preventDefault();
+    if(currentSlide === 3){
+      stopLabAuto();
+      if(labIdx > 0){ labIdx--; renderLab(true); }
+      else goSlide(2);
+    } else if(currentSlide === 4){
+      stopEdgeAuto();
+      if(edgeStep > 0){ edgeStep--; renderEdge(); }
+      else if(edgeScene > 0){
+        edgeScene--; edgeStep = EDGE_SCENARIOS[edgeScene].steps.length - 1;
+        document.querySelectorAll('#edgeTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===edgeScene));
+        renderEdge();
+      } else goSlide(3);
+    } else if(currentSlide === 5){
+      stopCeAuto();
+      if(ceStep > 0){ ceStep--; renderCe(); }
+      else if(ceScene > 0){
+        ceScene--; ceStep = CE_SCENARIOS[ceScene].steps.length - 1;
+        document.querySelectorAll('#ceTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===ceScene));
+        renderCe();
+      } else goSlide(4);
+    } else {
+      goSlide(currentSlide - 1);
+    }
+  }
+});
+
+window.addEventListener('resize', ()=>{
+  if(currentSlide === 3) renderLab(false);
+});
+
+/* ==================== INIT ==================== */
+updateDeckChrome();
+renderLab(false);
+renderEdge();
+renderCe();
+
+(function applyUrlParams(){
+  const p = new URLSearchParams(location.search);
+  if(p.has('step')){
+    const s = Number(p.get('step'));
+    if(Number.isFinite(s)) labIdx = Math.max(0, Math.min(LAB_STEPS.length - 1, s));
+  }
+  if(p.has('edge')){
+    const e = Number(p.get('edge'));
+    if(Number.isFinite(e)){
+      edgeScene = Math.max(0, Math.min(EDGE_SCENARIOS.length - 1, e));
+      document.querySelectorAll('#edgeTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===edgeScene));
+    }
+  }
+  if(p.has('estep')){
+    const es = Number(p.get('estep'));
+    if(Number.isFinite(es)) edgeStep = Math.max(0, Math.min(EDGE_SCENARIOS[edgeScene].steps.length - 1, es));
+  }
+  if(p.has('ce')){
+    const c = Number(p.get('ce'));
+    if(Number.isFinite(c)){
+      ceScene = Math.max(0, Math.min(CE_SCENARIOS.length - 1, c));
+      document.querySelectorAll('#ceTabs .subtab').forEach((b,i)=>b.classList.toggle('active', i===ceScene));
+    }
+  }
+  if(p.has('cstep')){
+    const cs = Number(p.get('cstep'));
+    if(Number.isFinite(cs)) ceStep = Math.max(0, Math.min(CE_SCENARIOS[ceScene].steps.length - 1, cs));
+  }
+  if(p.has('slide')){
+    const sl = Number(p.get('slide'));
+    if(Number.isFinite(sl)) goSlide(sl);
+  }
+})();
+</script>
+</body>
+</html>
